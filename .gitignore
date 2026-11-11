@@ -46,3 +46,29 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# IDE and editor state
+.project
+.classpath
+.settings/
+.fleet/
+
+# Build output (Flutter and Maven)
+**/build/
+backend/target/
+
+# Maven temporary files
+*.versionsBackup
+.flattened-pom.xml
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+application-local.yml
+application-*.local.yml
+
+# Local test and temporary files
+*.tmp
+*.temp
+*.swo

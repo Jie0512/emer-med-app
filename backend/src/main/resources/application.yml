@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: emer-med-app
+  datasource:
+    url: jdbc:mysql://localhost:3306/emergency_db?serverTimezone=UTC
+    username: root
+    password: "0512"
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  sql:
+    init:
+      mode: never
+
+server:
+  port: 8080
