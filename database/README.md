@@ -1,7 +1,7 @@
 # 資料庫檔案
 
-本目錄預留給 `emergency_db` 資料庫相關文件與遷移檔案：
+資料庫名稱為 `emergency_db`。目前的 7 張核心資料表定義於 [`backend/sql/schema.sql`](../backend/sql/schema.sql)，既有資料庫的遷移腳本位於 `migrations/`。
 
-- `migrations/`：供日後放置由專案維護者提供的 SQL 或資料庫遷移檔。
+執行 `V1__consolidate_emergency_logs.sql` 前請先備份資料庫。該腳本會將 `log_drug_rate` 的給藥速率轉入 `log_i`，並移除 `log_drug_rate` 與 `log_process`。
 
-目前不包含資料表、欄位定義、SQL 或遷移工具設定。請依既有資料庫設計自行加入檔案；Spring Boot 目前設定為不自動建立或修改資料表。
+Spring Boot 的 `ddl-auto` 設為 `none`，應用程式啟動時不會自動建立或修改資料表。

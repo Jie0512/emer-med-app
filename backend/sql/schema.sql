@@ -105,33 +105,6 @@ LOCK TABLES `emergency_logs` WRITE;
 UNLOCK TABLES;
 
 --
--- Table structure for table `log_drug_rate`
---
-
-DROP TABLE IF EXISTS `log_drug_rate`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `log_drug_rate` (
-  `emergency_log_id` int NOT NULL,
-  `levophed` double DEFAULT NULL,
-  `dopamin` double DEFAULT NULL,
-  `fentanyl` double DEFAULT NULL,
-  `dormicum` double DEFAULT NULL,
-  PRIMARY KEY (`emergency_log_id`),
-  CONSTRAINT `log_drug_rate_ibfk_1` FOREIGN KEY (`emergency_log_id`) REFERENCES `emergency_logs` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `log_drug_rate`
---
-
-LOCK TABLES `log_drug_rate` WRITE;
-/*!40000 ALTER TABLE `log_drug_rate` DISABLE KEYS */;
-/*!40000 ALTER TABLE `log_drug_rate` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `log_e`
 --
 
@@ -174,6 +147,10 @@ CREATE TABLE `log_i` (
   `button_style_id` int DEFAULT NULL,
   `timestamp` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `dosage` double DEFAULT NULL,
+  `levophed` double DEFAULT NULL,
+  `dopamin` double DEFAULT NULL,
+  `fentanyl` double DEFAULT NULL,
+  `dormicum` double DEFAULT NULL,
   `log_template` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   KEY `emergency_log_id` (`emergency_log_id`),
@@ -221,34 +198,6 @@ CREATE TABLE `log_o` (
 LOCK TABLES `log_o` WRITE;
 /*!40000 ALTER TABLE `log_o` DISABLE KEYS */;
 /*!40000 ALTER TABLE `log_o` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `log_process`
---
-
-DROP TABLE IF EXISTS `log_process`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `log_process` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `emergency_log_id` int NOT NULL,
-  `timestamp` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `blood_pressure` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `heart_rate` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `emergency_log_id` (`emergency_log_id`),
-  CONSTRAINT `log_process_ibfk_1` FOREIGN KEY (`emergency_log_id`) REFERENCES `emergency_logs` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `log_process`
---
-
-LOCK TABLES `log_process` WRITE;
-/*!40000 ALTER TABLE `log_process` DISABLE KEYS */;
-/*!40000 ALTER TABLE `log_process` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

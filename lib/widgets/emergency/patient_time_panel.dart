@@ -1,20 +1,61 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-class PatientTimePanel extends StatelessWidget {
+import '../../models/emergency_patient.dart';
+
+class PatientTimePanel extends StatefulWidget {
   const PatientTimePanel({
     super.key,
+    required this.patients,
+    required this.selectedPatientId,
+    required this.onPatientSelected,
+    required this.onAddPatient,
     this.compact = false,
     this.onSettingsPressed,
   });
 
+  final List<EmergencyPatient> patients;
+  final String selectedPatientId;
+  final ValueChanged<String> onPatientSelected;
+  final VoidCallback onAddPatient;
   final bool compact;
   final VoidCallback? onSettingsPressed;
 
-  static const _patients = ['病人 01', '病人 02', '病人 03'];
+  @override
+  State<PatientTimePanel> createState() => _PatientTimePanelState();
+}
+
+class _PatientTimePanelState extends State<PatientTimePanel> {
   static const _teal = Color(0xFF176B72);
+  late DateTime _now;
+  late Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = DateTime.now();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final date =
+        '${_now.year}/${_twoDigits(_now.month)}/${_twoDigits(_now.day)}';
+    final time =
+        '${_twoDigits(_now.hour)}:${_twoDigits(_now.minute)}:${_twoDigits(_now.second)}';
+    final patients = widget.patients;
+    final selectedPatientId = widget.selectedPatientId;
+    final compact = widget.compact;
+
     if (compact) {
       return Container(
         color: Colors.white,
@@ -23,38 +64,44 @@ class PatientTimePanel extends StatelessWidget {
           children: [
             const Icon(Icons.access_time, color: _teal, size: 22),
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '2026/11/13',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    date,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    '12:53:28',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    time,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ],
               ),
             ),
-            _ScanButton(compact: true),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE7F2F1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.person_outline, color: _teal, size: 18),
-                  SizedBox(width: 6),
-                  Text('病人 02', style: TextStyle(fontWeight: FontWeight.w700)),
-                ],
-              ),
+            DropdownButton<String>(
+              value: selectedPatientId,
+              underline: const SizedBox.shrink(),
+              icon: const Icon(Icons.arrow_drop_down, color: _teal),
+              items: [
+                for (final patient in patients)
+                  DropdownMenuItem(
+                    value: patient.id,
+                    child: Text(patient.name),
+                  ),
+              ],
+              onChanged: (id) {
+                if (id != null) widget.onPatientSelected(id);
+              },
+            ),
+            IconButton(
+              tooltip: '新增病人',
+              onPressed: widget.onAddPatient,
+              icon: const Icon(Icons.person_add_alt_1, color: _teal),
             ),
           ],
         ),
@@ -68,13 +115,13 @@ class PatientTimePanel extends StatelessWidget {
         children: [
           const Icon(Icons.medical_services_outlined, color: _teal, size: 28),
           const SizedBox(height: 12),
-          const Text(
-            '2026/11/13',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          Text(
+            date,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
           ),
-          const Text(
-            '12:53:28',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          Text(
+            time,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 22),
           Row(
@@ -86,24 +133,42 @@ class PatientTimePanel extends StatelessWidget {
                 ),
               ),
               Text(
-                '${_patients.length} 位',
+                '${patients.length} 位',
                 style: TextStyle(color: Colors.blueGrey.shade500, fontSize: 12),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          for (var i = 0; i < _patients.length; i++) ...[
-            _PatientTile(name: _patients[i], selected: i == 1),
-            const SizedBox(height: 8),
-          ],
-          _ScanButton(),
-          const Spacer(),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                for (final patient in patients) ...[
+                  _PatientTile(
+                    name: patient.name,
+                    selected: patient.id == selectedPatientId,
+                    onTap: () => widget.onPatientSelected(patient.id),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                OutlinedButton.icon(
+                  onPressed: widget.onAddPatient,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('新增病人'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _teal,
+                    minimumSize: const Size(double.infinity, 44),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Divider(color: Colors.blueGrey.shade100),
           Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
               tooltip: '設定',
-              onPressed: onSettingsPressed,
+              onPressed: widget.onSettingsPressed,
               icon: const Icon(Icons.settings_outlined),
             ),
           ),
@@ -111,74 +176,43 @@ class PatientTimePanel extends StatelessWidget {
       ),
     );
   }
+
+  static String _twoDigits(int value) => value.toString().padLeft(2, '0');
 }
 
 class _PatientTile extends StatelessWidget {
-  const _PatientTile({required this.name, required this.selected});
+  const _PatientTile({
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String name;
   final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final background = selected ? const Color(0xFF176B72) : Colors.white;
     final foreground = selected ? Colors.white : const Color(0xFF263238);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: background,
+    return Material(
+      color: background,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
+        side: BorderSide(
           color: selected ? background : const Color(0xFFE4E9EB),
         ),
       ),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         dense: true,
+        onTap: onTap,
         title: Text(
           name,
           style: TextStyle(color: foreground, fontWeight: FontWeight.w700),
         ),
         trailing: Icon(Icons.person_outline, color: foreground),
-      ),
-    );
-  }
-}
-
-class _ScanButton extends StatelessWidget {
-  const _ScanButton({this.compact = false});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    if (compact) {
-      return Container(
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(
-          color: const Color(0xFF176B72),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 20),
-      );
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: BoxDecoration(
-        color: const Color(0xFF176B72),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.qr_code_scanner, color: Colors.white, size: 19),
-          SizedBox(width: 8),
-          Text(
-            '掃描 / 新增病人',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-          ),
-        ],
       ),
     );
   }

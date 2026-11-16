@@ -1,28 +1,93 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/emergency_action_config.dart';
 
-class EmergencyActionPanel extends StatelessWidget {
+class EmergencyActionPanel extends StatefulWidget {
   const EmergencyActionPanel({
     super.key,
     this.config = const EmergencyActionConfig(),
+    required this.patientId,
+    required this.patientName,
+    required this.recordCount,
+    required this.latestRecordTitle,
+    required this.onRecordAction,
   });
 
   final EmergencyActionConfig config;
+  final String patientId;
+  final String patientName;
+  final int recordCount;
+  final String latestRecordTitle;
+  final void Function(String title, String category) onRecordAction;
   static const _teal = Color(0xFF176B72);
   static const _emergencyRed = Color(0xFFD64B45);
 
   @override
+  State<EmergencyActionPanel> createState() => _EmergencyActionPanelState();
+}
+
+class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
+  final Map<String, Stopwatch> _patientStopwatches = {};
+  final Set<String> _completedPatients = {};
+  Timer? _timer;
+
+  Stopwatch get _currentStopwatch =>
+      _patientStopwatches.putIfAbsent(widget.patientId, Stopwatch.new);
+
+  void _startEmergency() {
+    final stopwatch = _currentStopwatch;
+    if (!_completedPatients.contains(widget.patientId) &&
+        !stopwatch.isRunning) {
+      stopwatch.start();
+      _timer ??= Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => setState(() {}),
+      );
+    }
+
+    setState(() {});
+    widget.onRecordAction('急救開始情形', '系統紀錄');
+  }
+
+  void _completeEmergency(String outcome) {
+    if (!_completedPatients.add(widget.patientId)) return;
+
+    _currentStopwatch.stop();
+    if (!_patientStopwatches.values.any((stopwatch) => stopwatch.isRunning)) {
+      _timer?.cancel();
+      _timer = null;
+    }
+    setState(() {});
+    widget.onRecordAction(outcome, '急救結果');
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final config = widget.config;
     return Container(
       color: const Color(0xFFF9FAFA),
       child: Column(
         children: [
-          const Expanded(
+          Expanded(
             flex: 15,
             child: _FixedBand(
               key: ValueKey('fixed-resuscitation-controls'),
-              child: _TimerAndEvents(),
+              child: _TimerAndEvents(
+                patientName: widget.patientName,
+                recordCount: widget.recordCount,
+                latestRecordTitle: widget.latestRecordTitle,
+                elapsedTime: _formatElapsedTime(_currentStopwatch.elapsed),
+                onStartEmergency: _startEmergency,
+                onRecordAction: widget.onRecordAction,
+              ),
             ),
           ),
           Expanded(
@@ -31,7 +96,12 @@ class EmergencyActionPanel extends StatelessWidget {
               scrollId: 'treatment-actions',
               title: '處置',
               subtitle: '常用急救措施',
-              child: _ActionGrid(actions: config.treatments, columns: 3),
+              child: _ActionGrid(
+                actions: config.treatments,
+                columns: 3,
+                category: '急救措施',
+                onAction: widget.onRecordAction,
+              ),
             ),
           ),
           Expanded(
@@ -40,7 +110,12 @@ class EmergencyActionPanel extends StatelessWidget {
               scrollId: 'medication-actions',
               title: '藥物',
               subtitle: '常用急救藥物',
-              child: _ActionGrid(actions: config.medications, columns: 3),
+              child: _ActionGrid(
+                actions: config.medications,
+                columns: 3,
+                category: '藥物',
+                onAction: widget.onRecordAction,
+              ),
             ),
           ),
           Expanded(
@@ -61,7 +136,11 @@ class EmergencyActionPanel extends StatelessWidget {
                               ? Icons.favorite_border
                               : Icons.close,
                           label: config.outcomes[index],
-                          color: index == 0 ? _teal : _emergencyRed,
+                          color: index == 0
+                              ? EmergencyActionPanel._teal
+                              : EmergencyActionPanel._emergencyRed,
+                          onTap: () =>
+                              _completeEmergency(config.outcomes[index]),
                         ),
                       ),
                     ),
@@ -72,6 +151,13 @@ class EmergencyActionPanel extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _formatElapsedTime(Duration elapsed) {
+    final hours = elapsed.inHours.toString().padLeft(2, '0');
+    final minutes = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$seconds';
   }
 }
 
@@ -188,8 +274,21 @@ class _ScrollableBand extends StatelessWidget {
 }
 
 class _TimerAndEvents extends StatelessWidget {
-  const _TimerAndEvents();
+  const _TimerAndEvents({
+    required this.patientName,
+    required this.recordCount,
+    required this.latestRecordTitle,
+    required this.elapsedTime,
+    required this.onStartEmergency,
+    required this.onRecordAction,
+  });
 
+  final String patientName;
+  final int recordCount;
+  final String latestRecordTitle;
+  final String elapsedTime;
+  final VoidCallback onStartEmergency;
+  final void Function(String title, String category) onRecordAction;
   static const _emergencyRed = Color(0xFFD64B45);
 
   @override
@@ -205,35 +304,69 @@ class _TimerAndEvents extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.timer_outlined, color: _emergencyRed, size: 19),
-                    SizedBox(width: 6),
+                    const Icon(
+                      Icons.timer_outlined,
+                      color: _emergencyRed,
+                      size: 19,
+                    ),
+                    const SizedBox(width: 6),
                     Text(
-                      '00:00:40',
-                      style: TextStyle(
+                      elapsedTime,
+                      key: const ValueKey('emergency-elapsed-time'),
+                      style: const TextStyle(
                         color: _emergencyRed,
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    const SizedBox(width: 14),
+                    const Icon(
+                      Icons.person_outline,
+                      color: EmergencyActionPanel._teal,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        '$patientName · $recordCount 筆紀錄 · 最近：$latestRecordTitle',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: EmergencyActionPanel._teal,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Wrap(
+                Wrap(
                   spacing: 7,
                   runSpacing: 4,
                   children: [
                     _HeaderChip(
                       label: '急救開始情形',
                       icon: Icons.play_circle_outline,
+                      onTap: onStartEmergency,
                     ),
                     _HeaderChip(
                       label: '新增血壓 / 心跳',
                       icon: Icons.favorite_border,
+                      onTap: () => onRecordAction('新增血壓 / 心跳', '生命徵象'),
                     ),
-                    _HeaderChip(label: '急救結束情形', icon: Icons.flag_outlined),
-                    _HeaderChip(label: '呼叫醫師', icon: Icons.campaign_outlined),
+                    _HeaderChip(
+                      label: '急救結束情形',
+                      icon: Icons.flag_outlined,
+                      onTap: () => onRecordAction('急救結束情形', '系統紀錄'),
+                    ),
+                    _HeaderChip(
+                      label: '呼叫醫師',
+                      icon: Icons.campaign_outlined,
+                      onTap: () => onRecordAction('呼叫醫師', '通報'),
+                    ),
                   ],
                 ),
               ],
@@ -246,37 +379,56 @@ class _TimerAndEvents extends StatelessWidget {
 }
 
 class _HeaderChip extends StatelessWidget {
-  const _HeaderChip({required this.label, required this.icon});
+  const _HeaderChip({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
 
   final String label;
   final IconData icon;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E7E9)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: EmergencyActionPanel._teal),
-          const SizedBox(width: 5),
-          Text(label, style: const TextStyle(fontSize: 11)),
-        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFE2E7E9)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: EmergencyActionPanel._teal),
+              const SizedBox(width: 5),
+              Text(label, style: const TextStyle(fontSize: 11)),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _ActionGrid extends StatelessWidget {
-  const _ActionGrid({required this.actions, required this.columns});
+  const _ActionGrid({
+    required this.actions,
+    required this.columns,
+    required this.category,
+    required this.onAction,
+  });
 
   final List<String> actions;
   final int columns;
+  final String category;
+  final void Function(String title, String category) onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -296,27 +448,34 @@ class _ActionGrid extends StatelessWidget {
               SizedBox(
                 width: tileWidth,
                 height: 58,
-                child: Container(
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(11),
+                  child: InkWell(
+                    onTap: () => onAction(action, category),
                     borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: const Color(0xFFE2E7E9)),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x080D262B),
-                        blurRadius: 7,
-                        offset: Offset(0, 2),
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: const Color(0xFFE2E7E9)),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x080D262B),
+                            blurRadius: 7,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: Text(
-                    action,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                      child: Text(
+                        action,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -333,33 +492,45 @@ class _ResultCard extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.color,
+    required this.onTap,
   });
 
   final IconData icon;
   final String label;
   final Color color;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFFE2E7E9)),
-      ),
-      alignment: Alignment.center,
-      constraints: const BoxConstraints(minHeight: 54),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 24, color: color),
-          const SizedBox(width: 9),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: const Color(0xFFE2E7E9)),
           ),
-        ],
+          alignment: Alignment.center,
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 24, color: color),
+              const SizedBox(width: 9),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

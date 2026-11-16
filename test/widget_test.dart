@@ -2,17 +2,189 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:emer_med_app/main.dart';
+import 'package:emer_med_app/models/emergency_patient.dart';
+import 'package:emer_med_app/widgets/emergency/patient_time_panel.dart';
 
 void main() {
+  testWidgets('patient panel clock updates every second and disposes timer', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 100,
+            child: PatientTimePanel(
+              compact: true,
+              patients: const [
+                EmergencyPatient(id: 'patient-1', name: '病人 01'),
+              ],
+              selectedPatientId: 'patient-1',
+              onPatientSelected: (_) {},
+              onAddPatient: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final clockFinder = find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          RegExp(r'^\d{2}:\d{2}:\d{2}$').hasMatch(widget.data ?? ''),
+    );
+    final initialTime = tester.widget<Text>(clockFinder).data;
+
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 1)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.widget<Text>(clockFinder).data, isNot(initialTime));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('emergency timers remain independent for each patient', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EmerMedApp());
+
+    final controlBand = find.byKey(
+      const ValueKey('fixed-resuscitation-controls'),
+    );
+    final timer = find.descendant(
+      of: controlBand,
+      matching: find.byKey(const ValueKey('emergency-elapsed-time')),
+    );
+    Future<void> waitForTimerTick() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    expect(tester.widget<Text>(timer).data, '00:00:00');
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.widget<Text>(timer).data, '00:00:00');
+
+    await tester.tap(find.text('急救開始情形'));
+    await tester.pump();
+    await waitForTimerTick();
+    final patientTwoTime = tester.widget<Text>(timer).data;
+    expect(patientTwoTime, isNot('00:00:00'));
+
+    await tester.tap(find.text('病人 01').first);
+    await tester.pump();
+    expect(tester.widget<Text>(timer).data, '00:00:00');
+    await waitForTimerTick();
+    expect(tester.widget<Text>(timer).data, '00:00:00');
+
+    await tester.tap(find.text('急救開始情形'));
+    await tester.pump();
+    await waitForTimerTick();
+    final patientOneTime = tester.widget<Text>(timer).data;
+    expect(patientOneTime, isNot('00:00:00'));
+
+    await tester.tap(find.text('恢復循環'));
+    await tester.pump();
+    final pausedPatientOneTime = tester.widget<Text>(timer).data;
+    expect(pausedPatientOneTime, patientOneTime);
+    expect(
+      find.descendant(of: controlBand, matching: find.text('急救開始情形')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: controlBand, matching: find.byType(Text)),
+      findsWidgets,
+    );
+
+    await waitForTimerTick();
+    expect(tester.widget<Text>(timer).data, pausedPatientOneTime);
+
+    await tester.tap(find.text('病人 02').first);
+    await tester.pump();
+    final resumedPatientTwoTime = tester.widget<Text>(timer).data;
+    expect(resumedPatientTwoTime, isNot(patientTwoTime));
+    await tester.tap(find.text('死亡'));
+    await tester.pump();
+    final pausedPatientTwoTime = tester.widget<Text>(timer).data;
+    expect(
+      find.descendant(of: controlBand, matching: find.text('急救開始情形')),
+      findsOneWidget,
+    );
+    await waitForTimerTick();
+    expect(tester.widget<Text>(timer).data, pausedPatientTwoTime);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dashboard shows patient, treatment, and history sections', (
     tester,
   ) async {
     await tester.pumpWidget(const EmerMedApp());
 
-    expect(find.byIcon(Icons.qr_code_scanner), findsOneWidget);
+    expect(find.byIcon(Icons.qr_code_scanner), findsNothing);
     expect(find.text('急救措施'), findsWidgets);
-    expect(find.text('急救紀錄'), findsWidgets);
+    expect(find.textContaining('急救紀錄'), findsWidgets);
     expect(find.text('匯出 Excel'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('patient selection scopes emergency records to that patient', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EmerMedApp());
+
+    await tester.tap(find.text('病人 01').first);
+    await tester.pumpAndSettle();
+    expect(find.text('病人 01 急救紀錄'), findsOneWidget);
+    expect(find.text('尚無急救紀錄'), findsOneWidget);
+
+    await tester.tap(find.text('心外按壓').first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 筆'), findsOneWidget);
+    expect(find.textContaining('最近：心外按壓'), findsOneWidget);
+
+    await tester.tap(find.text('病人 02').first);
+    await tester.pumpAndSettle();
+    expect(find.text('病人 02 急救紀錄'), findsOneWidget);
+    expect(find.text('5 筆'), findsOneWidget);
+    expect(find.textContaining('最近：急救開始'), findsOneWidget);
+
+    await tester.tap(find.text('病人 01').first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 筆'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('patient can be added from the patient panel', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EmerMedApp());
+    await tester.tap(find.text('新增病人'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '新病人');
+    await tester.tap(find.widgetWithText(FilledButton, '新增'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('新病人'), findsOneWidget);
+    expect(find.text('新病人 急救紀錄'), findsOneWidget);
+    expect(find.text('尚無急救紀錄'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -24,8 +196,8 @@ void main() {
 
     await tester.pumpWidget(const EmerMedApp());
 
-    expect(find.text('病人 02'), findsOneWidget);
-    expect(find.text('心外按壓'), findsOneWidget);
+    expect(find.text('病人 02'), findsWidgets);
+    expect(find.text('心外按壓'), findsWidgets);
     expect(find.text('IOE 文本'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
