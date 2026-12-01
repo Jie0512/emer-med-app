@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -20,8 +21,10 @@ class EmergencyDashboardScreen extends StatefulWidget {
 
 class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
   static const _dividerColor = Color(0xFFE2E7E9);
+  static const _historyDrawerHandleWidth = 36.0;
   final ApiService _apiService = ApiService();
   var _actionConfig = const EmergencyActionConfig();
+  var _isHistoryDrawerOpen = false;
   final List<EmergencyPatient> _patients = [];
   var _selectedPatientId = '';
   final Map<String, List<EmergencyRecord>> _records = {};
@@ -438,6 +441,96 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
     }
   }
 
+  Widget _buildDashboardContent(
+    BoxConstraints constraints,
+    List<EmergencyRecord> selectedRecords,
+    String latestRecordTitle,
+  ) {
+    if (constraints.maxWidth >= 1100) {
+      return Row(
+        children: [
+          SizedBox(
+            width: 238,
+            child: PatientTimePanel(
+              patients: _patients,
+              selectedPatientId: _selectedPatientId,
+              onPatientSelected: _selectPatient,
+              onAddPatient: _addPatient,
+              onSettingsPressed: _openSettings,
+            ),
+          ),
+          const VerticalDivider(width: 1, thickness: 1, color: _dividerColor),
+          Expanded(
+            child: EmergencyActionPanel(
+              config: _actionConfig,
+              patientId: _selectedPatient.id,
+              patientName: _selectedPatient.name,
+              recordCount: selectedRecords.length,
+              latestRecordTitle: latestRecordTitle,
+              onRecordAction: _addRecord,
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (constraints.maxWidth >= 760) {
+      return Column(
+        children: [
+          SizedBox(
+            height: 104,
+            child: PatientTimePanel(
+              compact: true,
+              patients: _patients,
+              selectedPatientId: _selectedPatientId,
+              onPatientSelected: _selectPatient,
+              onAddPatient: _addPatient,
+              onSettingsPressed: _openSettings,
+            ),
+          ),
+          const Divider(height: 1, color: _dividerColor),
+          Expanded(
+            child: EmergencyActionPanel(
+              config: _actionConfig,
+              patientId: _selectedPatient.id,
+              patientName: _selectedPatient.name,
+              recordCount: selectedRecords.length,
+              latestRecordTitle: latestRecordTitle,
+              onRecordAction: _addRecord,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 98,
+          child: PatientTimePanel(
+            compact: true,
+            patients: _patients,
+            selectedPatientId: _selectedPatientId,
+            onPatientSelected: _selectPatient,
+            onAddPatient: _addPatient,
+            onSettingsPressed: _openSettings,
+          ),
+        ),
+        const Divider(height: 1, color: _dividerColor),
+        Expanded(
+          child: EmergencyActionPanel(
+            config: _actionConfig,
+            patientId: _selectedPatient.id,
+            patientName: _selectedPatient.name,
+            recordCount: selectedRecords.length,
+            latestRecordTitle: latestRecordTitle,
+            onRecordAction: _addRecord,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_patients.isEmpty) {
@@ -523,128 +616,96 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth >= 1100) {
-              return Row(
-                children: [
-                  SizedBox(
-                    width: 238,
-                    child: PatientTimePanel(
-                      patients: _patients,
-                      selectedPatientId: _selectedPatientId,
-                      onPatientSelected: _selectPatient,
-                      onAddPatient: _addPatient,
-                      onSettingsPressed: _openSettings,
-                    ),
-                  ),
-                  const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: _dividerColor,
-                  ),
-                  Expanded(
-                    child: EmergencyActionPanel(
-                      config: _actionConfig,
-                      patientId: _selectedPatient.id,
-                      patientName: _selectedPatient.name,
-                      recordCount: selectedRecords.length,
-                      latestRecordTitle: latestRecordTitle,
-                      onRecordAction: _addRecord,
-                    ),
-                  ),
-                  const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: _dividerColor,
-                  ),
-                  SizedBox(
-                    width: 292,
-                    child: EmergencyHistoryPanel(
-                      patientName: _selectedPatient.name,
-                      records: _records[_selectedPatientId] ?? const [],
-                    ),
-                  ),
-                ],
-              );
-            }
-
-            if (constraints.maxWidth >= 760) {
-              return Column(
-                children: [
-                  SizedBox(
-                    height: 104,
-                    child: PatientTimePanel(
-                      compact: true,
-                      patients: _patients,
-                      selectedPatientId: _selectedPatientId,
-                      onPatientSelected: _selectPatient,
-                      onAddPatient: _addPatient,
-                      onSettingsPressed: _openSettings,
-                    ),
-                  ),
-                  const Divider(height: 1, color: _dividerColor),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: EmergencyActionPanel(
-                            config: _actionConfig,
-                            patientId: _selectedPatient.id,
-                            patientName: _selectedPatient.name,
-                            recordCount: selectedRecords.length,
-                            latestRecordTitle: latestRecordTitle,
-                            onRecordAction: _addRecord,
-                          ),
-                        ),
-                        const VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: _dividerColor,
-                        ),
-                        SizedBox(
-                          width: 246,
-                          child: EmergencyHistoryPanel(
-                            patientName: _selectedPatient.name,
-                            records: _records[_selectedPatientId] ?? const [],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            }
-
-            return Column(
+            final drawerWidth = math.min(328.0, constraints.maxWidth);
+            return Stack(
+              clipBehavior: Clip.hardEdge,
               children: [
-                SizedBox(
-                  height: 98,
-                  child: PatientTimePanel(
-                    compact: true,
-                    patients: _patients,
-                    selectedPatientId: _selectedPatientId,
-                    onPatientSelected: _selectPatient,
-                    onAddPatient: _addPatient,
-                    onSettingsPressed: _openSettings,
+                Positioned.fill(
+                  child: _buildDashboardContent(
+                    constraints,
+                    selectedRecords,
+                    latestRecordTitle,
                   ),
                 ),
-                const Divider(height: 1, color: _dividerColor),
-                Expanded(
-                  child: EmergencyActionPanel(
-                    config: _actionConfig,
-                    patientId: _selectedPatient.id,
-                    patientName: _selectedPatient.name,
-                    recordCount: selectedRecords.length,
-                    latestRecordTitle: latestRecordTitle,
-                    onRecordAction: _addRecord,
-                  ),
-                ),
-                const Divider(height: 1, color: _dividerColor),
-                SizedBox(
-                  height: 182,
-                  child: EmergencyHistoryPanel(
-                    compact: true,
-                    patientName: _selectedPatient.name,
-                    records: _records[_selectedPatientId] ?? const [],
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeInOut,
+                  top: 0,
+                  bottom: 0,
+                  right: _isHistoryDrawerOpen
+                      ? 0
+                      : -drawerWidth + _historyDrawerHandleWidth,
+                  width: drawerWidth,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: _historyDrawerHandleWidth,
+                        child: Center(
+                          child: Material(
+                            color: _isHistoryDrawerOpen
+                                ? Colors.white
+                                : const Color(0xFF176B72),
+                            elevation: 4,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: const BorderRadius.horizontal(
+                                left: Radius.circular(12),
+                              ),
+                              side: BorderSide(
+                                color: _isHistoryDrawerOpen
+                                    ? _dividerColor
+                                    : const Color(0xFF176B72),
+                              ),
+                            ),
+                            child: IconButton(
+                              key: const ValueKey('history-drawer-toggle'),
+                              tooltip: _isHistoryDrawerOpen
+                                  ? '收合急救紀錄'
+                                  : '展開急救紀錄',
+                              onPressed: () => setState(
+                                () => _isHistoryDrawerOpen =
+                                    !_isHistoryDrawerOpen,
+                              ),
+                              color: _isHistoryDrawerOpen
+                                  ? const Color(0xFF176B72)
+                                  : Colors.white,
+                              icon: Icon(
+                                _isHistoryDrawerOpen
+                                    ? Icons.chevron_right
+                                    : Icons.chevron_left,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: IgnorePointer(
+                          ignoring: !_isHistoryDrawerOpen,
+                          child: ExcludeSemantics(
+                            excluding: !_isHistoryDrawerOpen,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                border: const Border(
+                                  left: BorderSide(color: _dividerColor),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.12),
+                                    blurRadius: 16,
+                                    offset: const Offset(-4, 0),
+                                  ),
+                                ],
+                              ),
+                              child: EmergencyHistoryPanel(
+                                patientName: _selectedPatient.name,
+                                records:
+                                    _records[_selectedPatientId] ?? const [],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
