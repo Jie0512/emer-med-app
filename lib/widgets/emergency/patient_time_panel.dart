@@ -83,21 +83,24 @@ class _PatientTimePanelState extends State<PatientTimePanel> {
                 ],
               ),
             ),
-            DropdownButton<String>(
-              value: selectedPatientId,
-              underline: const SizedBox.shrink(),
-              icon: const Icon(Icons.arrow_drop_down, color: _teal),
-              items: [
-                for (final patient in patients)
-                  DropdownMenuItem(
-                    value: patient.id,
-                    child: Text(patient.name),
-                  ),
-              ],
-              onChanged: (id) {
-                if (id != null) widget.onPatientSelected(id);
-              },
-            ),
+            if (patients.isEmpty)
+              const Text('尚無病人', style: TextStyle(color: Colors.blueGrey))
+            else
+              DropdownButton<String>(
+                value: selectedPatientId,
+                underline: const SizedBox.shrink(),
+                icon: const Icon(Icons.arrow_drop_down, color: _teal),
+                items: [
+                  for (final patient in patients)
+                    DropdownMenuItem(
+                      value: patient.id,
+                      child: Text(patient.name),
+                    ),
+                ],
+                onChanged: (id) {
+                  if (id != null) widget.onPatientSelected(id);
+                },
+              ),
             IconButton(
               tooltip: '新增病人',
               onPressed: widget.onAddPatient,
