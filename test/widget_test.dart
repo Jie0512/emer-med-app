@@ -5,6 +5,30 @@ import 'package:emer_med_app/main.dart';
 import 'package:emer_med_app/models/emergency_patient.dart';
 import 'package:emer_med_app/widgets/emergency/patient_time_panel.dart';
 
+Future<void> addTestPatient(WidgetTester tester, String name) async {
+  final addPatientTooltip = find.byTooltip('新增病人');
+  await tester.tap(
+    addPatientTooltip.evaluate().isNotEmpty
+        ? addPatientTooltip
+        : find.text('新增病人'),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), name);
+  await tester.tap(find.widgetWithText(FilledButton, '新增'));
+  await tester.pumpAndSettle();
+  tester
+      .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+      .hideCurrentSnackBar();
+  await tester.pumpAndSettle();
+}
+
+Future<void> openSettings(WidgetTester tester) async {
+  final settingsButton = find.byIcon(Icons.settings_outlined);
+  await tester.ensureVisible(settingsButton);
+  await tester.tap(settingsButton);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('patient panel clock updates every second and disposes timer', (
     tester,
@@ -56,6 +80,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人甲');
+    await addTestPatient(tester, '測試病人乙');
 
     final controlBand = find.byKey(
       const ValueKey('fixed-resuscitation-controls'),
@@ -78,10 +104,10 @@ void main() {
     await tester.tap(find.text('急救開始情形'));
     await tester.pump();
     await waitForTimerTick();
-    final patientTwoTime = tester.widget<Text>(timer).data;
-    expect(patientTwoTime, isNot('00:00:00'));
+    final patientBTime = tester.widget<Text>(timer).data;
+    expect(patientBTime, isNot('00:00:00'));
 
-    await tester.tap(find.text('病人 01').first);
+    await tester.tap(find.text('測試病人甲').first);
     await tester.pump();
     expect(tester.widget<Text>(timer).data, '00:00:00');
     await waitForTimerTick();
@@ -109,10 +135,10 @@ void main() {
     await waitForTimerTick();
     expect(tester.widget<Text>(timer).data, pausedPatientOneTime);
 
-    await tester.tap(find.text('病人 02').first);
+    await tester.tap(find.text('測試病人乙').first);
     await tester.pump();
     final resumedPatientTwoTime = tester.widget<Text>(timer).data;
-    expect(resumedPatientTwoTime, isNot(patientTwoTime));
+    expect(resumedPatientTwoTime, isNot(patientBTime));
     await tester.tap(find.text('死亡'));
     await tester.pump();
     final pausedPatientTwoTime = tester.widget<Text>(timer).data;
@@ -125,21 +151,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('dashboard shows patient, treatment, and history sections', (
+  testWidgets('dashboard starts without demo patients and offers add patient', (
     tester,
   ) async {
     await tester.pumpWidget(const EmerMedApp());
 
+    expect(find.text('目前沒有病人'), findsOneWidget);
+    expect(find.byTooltip('新增病人'), findsOneWidget);
+    expect(find.text('病人 01'), findsNothing);
+    expect(find.text('病人 02'), findsNothing);
+    expect(find.text('病人 03'), findsNothing);
     expect(find.byIcon(Icons.qr_code_scanner), findsNothing);
-    expect(find.text('急救措施'), findsWidgets);
-    expect(find.byTooltip('展開急救紀錄'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('急救紀錄'), findsWidgets);
-    expect(find.text('匯出 Excel'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('展開急救紀錄'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -153,11 +175,14 @@ void main() {
 
     await tester.pumpWidget(const EmerMedApp());
 
-    await tester.tap(find.text('病人 01').first);
+    await addTestPatient(tester, '測試病人甲');
+    await addTestPatient(tester, '測試病人乙');
+
+    await tester.tap(find.text('測試病人甲').first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
     await tester.pumpAndSettle();
-    expect(find.text('病人 01 急救紀錄'), findsOneWidget);
+    expect(find.text('測試病人甲 急救紀錄'), findsOneWidget);
     expect(find.text('尚無急救紀錄'), findsOneWidget);
 
     await tester.tap(find.text('心外按壓').first);
@@ -165,13 +190,18 @@ void main() {
     expect(find.text('1 筆'), findsOneWidget);
     expect(find.textContaining('最近：心外按壓'), findsOneWidget);
 
-    await tester.tap(find.text('病人 02').first);
+    await tester.tap(find.text('測試病人乙').first);
     await tester.pumpAndSettle();
-    expect(find.text('病人 02 急救紀錄'), findsOneWidget);
-    expect(find.text('5 筆'), findsOneWidget);
-    expect(find.textContaining('最近：急救開始'), findsOneWidget);
+    expect(find.text('測試病人乙 急救紀錄'), findsOneWidget);
+    expect(find.text('0 筆'), findsOneWidget);
+    expect(find.text('尚無急救紀錄'), findsOneWidget);
 
-    await tester.tap(find.text('病人 01').first);
+    await tester.tap(find.text('同步電擊').first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 筆'), findsOneWidget);
+    expect(find.textContaining('最近：同步電擊'), findsOneWidget);
+
+    await tester.tap(find.text('測試病人甲').first);
     await tester.pumpAndSettle();
     expect(find.text('1 筆'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -184,11 +214,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
-    await tester.tap(find.text('新增病人'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '新病人');
-    await tester.tap(find.widgetWithText(FilledButton, '新增'));
-    await tester.pumpAndSettle();
+    await addTestPatient(tester, '新病人');
 
     expect(find.text('新病人'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
@@ -206,12 +232,9 @@ void main() {
 
     await tester.pumpWidget(const EmerMedApp());
 
-    expect(find.text('病人 02'), findsWidgets);
-    expect(find.text('心外按壓'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.text('病人 02 急救紀錄'), findsOneWidget);
-    expect(find.text('匯出 IOE 文本'), findsOneWidget);
+    expect(find.text('目前沒有病人'), findsOneWidget);
+    expect(find.byTooltip('新增病人'), findsOneWidget);
+    expect(find.text('病人 01'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -224,6 +247,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人');
 
     void expectFourColumns(String category, List<String> labels) {
       final topOffsets = [
@@ -258,6 +282,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人');
 
     const scrollIds = ['treatment-actions', 'medication-actions'];
     for (final scrollId in scrollIds) {
@@ -317,8 +342,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人');
 
-    await tester.tap(find.byTooltip('設定'));
+    await openSettings(tester);
     await tester.pumpAndSettle();
 
     expect(find.text('設定處置與藥物'), findsOneWidget);
@@ -343,9 +369,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人');
 
-    await tester.tap(find.byTooltip('設定'));
-    await tester.pumpAndSettle();
+    await openSettings(tester);
     await tester.tap(find.text('新增處置項目'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '測試處置');
@@ -370,6 +396,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人');
     await tester.tap(find.byTooltip('設定'));
     await tester.pumpAndSettle();
     ScaffoldMessenger.of(
@@ -405,6 +432,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人');
     await tester.tap(find.byTooltip('設定'));
     await tester.pumpAndSettle();
     ScaffoldMessenger.of(
@@ -443,8 +471,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
-    await tester.tap(find.byTooltip('設定'));
-    await tester.pumpAndSettle();
+    await addTestPatient(tester, '測試病人');
+    await openSettings(tester);
 
     final firstItem = find.text('心外按壓');
     final secondItem = find.text('同步電擊');
@@ -477,6 +505,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const EmerMedApp());
+    await addTestPatient(tester, '測試病人');
     await tester.tap(find.byTooltip('設定'));
     await tester.pumpAndSettle();
 

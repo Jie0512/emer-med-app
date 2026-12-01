@@ -25,45 +25,9 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
   final ApiService _apiService = ApiService();
   var _actionConfig = const EmergencyActionConfig();
   var _isHistoryDrawerOpen = false;
-  final List<EmergencyPatient> _patients = [
-    const EmergencyPatient(id: 'patient-1', name: '病人 01'),
-    const EmergencyPatient(id: 'patient-2', name: '病人 02'),
-    const EmergencyPatient(id: 'patient-3', name: '病人 03'),
-  ];
-  late String _selectedPatientId = _patients[1].id;
-  final Map<String, List<EmergencyRecord>> _records = {
-    'patient-2': [
-      EmergencyRecord(
-        timestamp: DateTime.now().subtract(const Duration(seconds: 28)),
-        title: '急救開始',
-        category: '系統紀錄',
-      ),
-      EmergencyRecord(
-        timestamp: DateTime.now().subtract(const Duration(seconds: 44)),
-        title: 'Epinephrine',
-        category: '藥物',
-      ),
-      EmergencyRecord(
-        timestamp: DateTime.now().subtract(const Duration(seconds: 58)),
-        title: '心外按壓',
-        category: '急救措施',
-      ),
-      EmergencyRecord(
-        timestamp: DateTime.now().subtract(
-          const Duration(minutes: 1, seconds: 24),
-        ),
-        title: '同步電擊',
-        category: '急救措施',
-      ),
-      EmergencyRecord(
-        timestamp: DateTime.now().subtract(
-          const Duration(minutes: 1, seconds: 49),
-        ),
-        title: '新增血壓 / 心跳',
-        category: '生命徵象',
-      ),
-    ],
-  };
+  final List<EmergencyPatient> _patients = [];
+  var _selectedPatientId = '';
+  final Map<String, List<EmergencyRecord>> _records = {};
   final Map<String, int> _emergencyLogIds = {};
   final Set<String> _startingPatients = {};
 
@@ -569,6 +533,80 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_patients.isEmpty) {
+      return Scaffold(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final patientPanel = PatientTimePanel(
+                patients: _patients,
+                selectedPatientId: _selectedPatientId,
+                onPatientSelected: _selectPatient,
+                onAddPatient: _addPatient,
+                onSettingsPressed: _openSettings,
+              );
+              final emptyMessage = Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.people_outline,
+                        color: Color(0xFF176B72),
+                        size: 48,
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        '目前沒有病人',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('請從病人清單新增病人後開始使用'),
+                    ],
+                  ),
+                ),
+              );
+
+              if (constraints.maxWidth >= 1100) {
+                return Row(
+                  children: [
+                    SizedBox(width: 238, child: patientPanel),
+                    const VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: _dividerColor,
+                    ),
+                    Expanded(child: emptyMessage),
+                  ],
+                );
+              }
+
+              return Column(
+                children: [
+                  SizedBox(
+                    height: constraints.maxWidth >= 760 ? 104 : 98,
+                    child: PatientTimePanel(
+                      patients: _patients,
+                      selectedPatientId: _selectedPatientId,
+                      onPatientSelected: _selectPatient,
+                      onAddPatient: _addPatient,
+                      compact: true,
+                    ),
+                  ),
+                  const Divider(height: 1, color: _dividerColor),
+                  Expanded(child: emptyMessage),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    }
+
     final selectedRecords = _records[_selectedPatientId] ?? const [];
     final latestRecordTitle = selectedRecords.isEmpty
         ? '尚無紀錄'
