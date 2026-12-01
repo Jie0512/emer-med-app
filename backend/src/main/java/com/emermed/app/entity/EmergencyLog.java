@@ -15,6 +15,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "emergency_logs")
@@ -37,6 +38,7 @@ public class EmergencyLog {
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
+    @JsonIgnore
     private List<LogI> logEntries = new ArrayList<>();
 
     @OneToOne(
@@ -44,14 +46,16 @@ public class EmergencyLog {
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
-    private LogE initialAssessment;
+    @JsonIgnore
+    private LogO initialAssessment;
 
     @OneToOne(
             mappedBy = "emergencyLog",
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
-    private LogO outcomeAssessment;
+    @JsonIgnore
+    private LogE outcomeAssessment;
 
     @Column(name = "start_time", length = 50)
     private String startTime;
@@ -181,11 +185,11 @@ public class EmergencyLog {
         }
     }
 
-    public LogE getInitialAssessment() {
+    public LogO getInitialAssessment() {
         return initialAssessment;
     }
 
-    public void setInitialAssessment(LogE initialAssessment) {
+    public void setInitialAssessment(LogO initialAssessment) {
         if (this.initialAssessment != null && this.initialAssessment != initialAssessment) {
             this.initialAssessment.setEmergencyLog(null);
         }
@@ -195,11 +199,11 @@ public class EmergencyLog {
         }
     }
 
-    public LogO getOutcomeAssessment() {
+    public LogE getOutcomeAssessment() {
         return outcomeAssessment;
     }
 
-    public void setOutcomeAssessment(LogO outcomeAssessment) {
+    public void setOutcomeAssessment(LogE outcomeAssessment) {
         if (this.outcomeAssessment != null && this.outcomeAssessment != outcomeAssessment) {
             this.outcomeAssessment.setEmergencyLog(null);
         }

@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "log_i")
@@ -20,6 +21,7 @@ public class LogI {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "emergency_log_id", nullable = false)
+    @JsonIgnore
     private EmergencyLog emergencyLog;
 
     @ManyToOne(fetch = FetchType.LAZY)

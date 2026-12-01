@@ -5,7 +5,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "button_style")
@@ -45,6 +49,10 @@ public class ButtonStyle {
 
     @Column(name = "requires_time")
     private Integer requiresTime;
+
+    @OneToMany(mappedBy = "buttonStyle")
+    @JsonIgnore
+    private List<LogI> logEntries = new ArrayList<>();
 
     public ButtonStyle() {
     }
@@ -143,5 +151,9 @@ public class ButtonStyle {
 
     public void setRequiresTime(Integer requiresTime) {
         this.requiresTime = requiresTime;
+    }
+
+    public List<LogI> getLogEntries() {
+        return logEntries;
     }
 }

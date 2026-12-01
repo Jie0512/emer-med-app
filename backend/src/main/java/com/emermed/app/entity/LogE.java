@@ -8,6 +8,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "log_e")
@@ -20,6 +21,7 @@ public class LogE {
     @MapsId
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "emergency_log_id")
+    @JsonIgnore
     private EmergencyLog emergencyLog;
 
     @Column(name = "has_pulse")

@@ -5,7 +5,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "nurse")
@@ -19,6 +23,10 @@ public class Nurse {
 
     @Column(unique = true)
     private String barcode;
+
+    @OneToMany(mappedBy = "nurse")
+    @JsonIgnore
+    private List<EmergencyLog> emergencyLogs = new ArrayList<>();
 
     public Nurse() {
     }
@@ -45,5 +53,22 @@ public class Nurse {
 
     public void setBarcode(String barcode) {
         this.barcode = barcode;
+    }
+
+    public List<EmergencyLog> getEmergencyLogs() {
+        return emergencyLogs;
+    }
+
+    public void addEmergencyLog(EmergencyLog emergencyLog) {
+        if (!emergencyLogs.contains(emergencyLog)) {
+            emergencyLogs.add(emergencyLog);
+            emergencyLog.setNurse(this);
+        }
+    }
+
+    public void removeEmergencyLog(EmergencyLog emergencyLog) {
+        if (emergencyLogs.remove(emergencyLog)) {
+            emergencyLog.setNurse(null);
+        }
     }
 }

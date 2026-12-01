@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../models/emergency_action_config.dart';
@@ -108,6 +109,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).pop(_config);
   }
 
+  bool get _hasUnsavedChanges =>
+      !listEquals(_config.treatments, widget.initialConfig.treatments) ||
+      !listEquals(_config.medications, widget.initialConfig.medications) ||
+      !listEquals(_config.outcomes, widget.initialConfig.outcomes);
+
+  Future<void> _returnHome() async {
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+
+    final discardChanges = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('變更項目未更新'),
+        content: const Text('是否放棄？選「否」返回設定頁後，請按「確定更新」套用變更。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('否'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('是'),
+          ),
+        ],
+      ),
+    );
+
+    if (discardChanges == true && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -119,7 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextButton.icon(
             onPressed: _saveAndReturn,
             icon: const Icon(Icons.check),
-            label: const Text('完成'),
+            label: const Text('確定更新'),
           ),
           const SizedBox(width: 8),
         ],
@@ -135,7 +170,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     width: 260,
                     child: _SettingsSidebar(
                       onAdd: _addAction,
-                      onSave: _saveAndReturn,
+                      onReturnHome: _returnHome,
                     ),
                   ),
                   const VerticalDivider(
@@ -155,7 +190,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: _SettingsSidebar(
                     compact: true,
                     onAdd: _addAction,
-                    onSave: _saveAndReturn,
+                    onReturnHome: _returnHome,
                   ),
                 ),
                 const Divider(height: 1, color: Color(0xFFE2E7E9)),
@@ -223,19 +258,19 @@ enum _ActionGroup {
 class _SettingsSidebar extends StatelessWidget {
   const _SettingsSidebar({
     required this.onAdd,
-    required this.onSave,
+    required this.onReturnHome,
     this.compact = false,
   });
 
   final ValueChanged<_ActionGroup> onAdd;
-  final VoidCallback onSave;
+  final VoidCallback onReturnHome;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     if (compact) {
       return Container(
-        color: const Color(0xFFF0F1F2),
+        color: const Color(0xFFF0F3F4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -257,19 +292,19 @@ class _SettingsSidebar extends StatelessWidget {
     }
 
     return Container(
-      color: const Color(0xFFF0F1F2),
+      color: const Color(0xFFF0F3F4),
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             '自訂急救項目',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 5),
           const Text(
             '在右側預覽拖曳按鈕可調整順序',
-            style: TextStyle(color: Color(0xFF687A83), fontSize: 12),
+            style: TextStyle(color: Color(0xFF85939A), fontSize: 12),
           ),
           const SizedBox(height: 20),
           for (final group in _ActionGroup.values) ...[
@@ -277,14 +312,18 @@ class _SettingsSidebar extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           const Spacer(),
-          FilledButton.icon(
-            onPressed: onSave,
+          OutlinedButton.icon(
+            key: const ValueKey('settings-return-home'),
+            onPressed: onReturnHome,
             icon: const Icon(Icons.arrow_back),
             label: const Text('返回首頁'),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF83C996),
-              foregroundColor: const Color(0xFF173B22),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF176B72),
               padding: const EdgeInsets.symmetric(vertical: 16),
+              side: const BorderSide(color: Color(0xFFE2E7E9)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
             ),
           ),
         ],
@@ -317,14 +356,15 @@ class _AddActionButton extends StatelessWidget {
       icon: Icon(icon, size: compact ? 17 : 20),
       label: Text(compact ? '新增${group.label}' : '新增${group.label}項目'),
       style: FilledButton.styleFrom(
-        backgroundColor: const Color(0xFFD1D1D4),
-        foregroundColor: const Color(0xFF202426),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF176B72),
         alignment: Alignment.centerLeft,
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 12 : 16,
           vertical: compact ? 12 : 15,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: const BorderSide(color: Color(0xFFE2E7E9)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       ),
     );
   }
@@ -346,17 +386,43 @@ class _PreviewGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFF444444))),
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E7E9)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 5),
-            child: Text(
-              '$title：',
-              style: const TextStyle(fontWeight: FontWeight.w700),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 17,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF176B72),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    '拖曳調整順序',
+                    style: TextStyle(color: Color(0xFF85939A), fontSize: 11),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -380,7 +446,7 @@ class _PreviewGroup extends StatelessWidget {
                     (constraints.maxWidth - spacing * (columns - 1)) / columns;
 
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
                   child: Wrap(
                     spacing: spacing,
                     runSpacing: spacing,
@@ -434,7 +500,7 @@ class _DraggablePreviewItem extends StatelessWidget {
       onWillAcceptWithDetails: (details) => details.data.group == group,
       onAcceptWithDetails: (details) => onReorder(details.data.index, index),
       builder: (context, candidates, rejected) {
-        return LongPressDraggable<_DraggedAction>(
+        return Draggable<_DraggedAction>(
           data: _DraggedAction(group: group, index: index),
           feedback: Material(
             color: Colors.transparent,
@@ -470,13 +536,20 @@ class _PreviewButton extends StatelessWidget {
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFE1F0EF) : const Color(0xFFDADADA),
+        color: highlighted ? const Color(0xFFE7F2F1) : Colors.white,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
           color: highlighted
               ? const Color(0xFF176B72)
-              : const Color(0xFFDADADA),
+              : const Color(0xFFE2E7E9),
         ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x080D262B),
+            blurRadius: 7,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Text(
         label,
