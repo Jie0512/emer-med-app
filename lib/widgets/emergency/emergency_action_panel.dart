@@ -98,7 +98,7 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
               subtitle: '常用急救措施',
               child: _ActionGrid(
                 actions: config.treatments,
-                columns: 3,
+                columns: 4,
                 category: '急救措施',
                 onAction: widget.onRecordAction,
               ),
@@ -112,7 +112,7 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
               subtitle: '常用急救藥物',
               child: _ActionGrid(
                 actions: config.medications,
-                columns: 3,
+                columns: 4,
                 category: '藥物',
                 onAction: widget.onRecordAction,
               ),
@@ -446,6 +446,7 @@ class _ActionGrid extends StatelessWidget {
           children: [
             for (final action in actions)
               SizedBox(
+                key: ValueKey<String>('action-$category-$action'),
                 width: tileWidth,
                 height: 58,
                 child: Material(

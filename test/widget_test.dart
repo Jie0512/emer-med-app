@@ -132,8 +132,14 @@ void main() {
 
     expect(find.byIcon(Icons.qr_code_scanner), findsNothing);
     expect(find.text('急救措施'), findsWidgets);
+    expect(find.byTooltip('展開急救紀錄'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('急救紀錄'), findsWidgets);
     expect(find.text('匯出 Excel'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('展開急救紀錄'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -148,6 +154,8 @@ void main() {
     await tester.pumpWidget(const EmerMedApp());
 
     await tester.tap(find.text('病人 01').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
     await tester.pumpAndSettle();
     expect(find.text('病人 01 急救紀錄'), findsOneWidget);
     expect(find.text('尚無急救紀錄'), findsOneWidget);
@@ -183,6 +191,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('新病人'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('新病人 急救紀錄'), findsOneWidget);
     expect(find.text('尚無急救紀錄'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -198,7 +208,44 @@ void main() {
 
     expect(find.text('病人 02'), findsWidgets);
     expect(find.text('心外按壓'), findsWidgets);
-    expect(find.text('IOE 文本'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('病人 02 急救紀錄'), findsOneWidget);
+    expect(find.text('匯出 IOE 文本'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('treatment and medication grids show four buttons per row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EmerMedApp());
+
+    void expectFourColumns(String category, List<String> labels) {
+      final topOffsets = [
+        for (final label in labels)
+          tester.getTopLeft(find.byKey(ValueKey('action-$category-$label'))).dy,
+      ];
+      expect(
+        topOffsets.take(4).toSet(),
+        hasLength(1),
+        reason: '$category: $labels at $topOffsets',
+      );
+      expect(topOffsets[4], greaterThan(topOffsets[0]));
+    }
+
+    expectFourColumns('急救措施', ['心外按壓', '同步電擊', '去顫電擊', 'Endo', 'IV Fluid']);
+    expectFourColumns('藥物', [
+      'Epinephrine',
+      '7% Sod. Bicarbonate',
+      'Atropine',
+      'Adenosine',
+      'Amiodarone',
+    ]);
     expect(tester.takeException(), isNull);
   });
 
@@ -229,7 +276,7 @@ void main() {
     }
 
     expect(find.text('急救開始情形'), findsOneWidget);
-    expect(find.text('新增血壓 / 心跳'), findsOneWidget);
+    expect(find.text('新增血壓 / 心跳'), findsWidgets);
     expect(find.text('急救結束情形'), findsOneWidget);
     expect(find.text('呼叫醫師'), findsOneWidget);
     expect(find.text('急救計時'), findsNothing);
@@ -278,6 +325,7 @@ void main() {
     expect(find.text('新增處置項目'), findsOneWidget);
     expect(find.text('新增藥物項目'), findsOneWidget);
     expect(find.text('新增急救結果項目'), findsOneWidget);
+    expect(find.text('返回首頁'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pageBack();
@@ -306,10 +354,83 @@ void main() {
 
     expect(find.text('測試處置'), findsOneWidget);
 
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.widgetWithText(TextButton, '確定更新'));
     await tester.pumpAndSettle();
 
     expect(find.text('測試處置'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('returning home can discard unconfirmed settings changes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EmerMedApp());
+    await tester.tap(find.byTooltip('設定'));
+    await tester.pumpAndSettle();
+    ScaffoldMessenger.of(
+      tester.element(find.byKey(const ValueKey('settings-return-home'))),
+    ).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('新增處置項目'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '未更新處置');
+    await tester.tap(find.widgetWithText(FilledButton, '新增'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-return-home')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('變更項目未更新'), findsOneWidget);
+    expect(find.textContaining('請按「確定更新」'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '是'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('病人清單'), findsOneWidget);
+    expect(find.text('未更新處置'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('declining to discard keeps settings open for confirmation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EmerMedApp());
+    await tester.tap(find.byTooltip('設定'));
+    await tester.pumpAndSettle();
+    ScaffoldMessenger.of(
+      tester.element(find.byKey(const ValueKey('settings-return-home'))),
+    ).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('新增處置項目'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '保留處置');
+    await tester.tap(find.widgetWithText(FilledButton, '新增'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-return-home')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '否'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('設定處置與藥物'), findsOneWidget);
+    expect(find.text('保留處置'), findsOneWidget);
+    expect(find.text('確定更新'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, '確定更新'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('病人清單'), findsOneWidget);
+    expect(find.text('保留處置'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -328,7 +449,6 @@ void main() {
     final firstItem = find.text('心外按壓');
     final secondItem = find.text('同步電擊');
     final gesture = await tester.startGesture(tester.getCenter(firstItem));
-    await tester.pump(const Duration(milliseconds: 600));
     await gesture.moveTo(tester.getCenter(secondItem));
     await tester.pump();
     await gesture.up();
@@ -339,11 +459,50 @@ void main() {
       lessThan(tester.getTopLeft(firstItem).dx),
     );
 
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.widgetWithText(TextButton, '確定更新'));
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.text('同步電擊').first).dx,
       lessThan(tester.getTopLeft(find.text('心外按壓').first).dx),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('medication and outcome order updates after confirmation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EmerMedApp());
+    await tester.tap(find.byTooltip('設定'));
+    await tester.pumpAndSettle();
+
+    Future<void> dragItem(String from, String to) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text(from)),
+      );
+      await gesture.moveTo(tester.getCenter(find.text(to)));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await dragItem('Epinephrine', '7% Sod. Bicarbonate');
+    await dragItem('恢復循環', '死亡');
+
+    await tester.tap(find.widgetWithText(TextButton, '確定更新'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(find.text('7% Sod. Bicarbonate').first).dx,
+      lessThan(tester.getTopLeft(find.text('Epinephrine').first).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('死亡').first).dx,
+      lessThan(tester.getTopLeft(find.text('恢復循環').first).dx),
     );
     expect(tester.takeException(), isNull);
   });
