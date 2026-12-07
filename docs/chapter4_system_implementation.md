@@ -10,7 +10,7 @@
 
 ### 4.2.1 技術架構
 
-前端採用 Flutter 與 Dart，主要入口為 `lib/main.dart`。應用程式啟動後載入急救儀表板，版面依螢幕寬度切換為大型、中型與窄螢幕排列。
+前端採用 Flutter 與 Dart，主要入口為 `lib/main.dart`。應用程式啟動後載入急救儀表板，版面依螢幕寬度切換為大型、中型與窄螢幕排列；急救紀錄面板改以右側箭頭把手側拉顯示，並可在不同螢幕尺寸下開啟或收合。
 
 後端採用 Java 17、Spring Boot 3.5.7 與 Maven，啟動類別為 `EmergencyApplication`。後端使用 Spring Data JPA 定義急救相關實體；資料庫連線由環境變數 `DB_URL`、`DB_USERNAME` 與 `DB_PASSWORD` 提供，預設連線埠為 `8080`。
 
@@ -22,13 +22,13 @@
 - 病人資料：啟動時向後端載入病人清單；新增病人時送出姓名及自動產生的識別條碼。
 - 急救計時：每位病人保留獨立的急救計時狀態。
 - 急救事件：開始急救時建立後端急救主檔；目前需選取具有後端整數 ID 的病人才能建立伺服器端事件。
-- 急救處置：提供心外按壓、同步電擊、去顫電擊、Endo、IV Fluid 等預設項目。
-- 藥物紀錄：提供 Epinephrine、Atropine、Amiodarone 等預設藥物項目，記錄時可輸入劑量及 Levophed、Dopamin、Fentanyl、Dormicum 速率。
+- 急救處置：提供心外按壓、同步電擊、去顫電擊、Endo、IV Fluid 等預設項目；一般版面每排顯示四個按鈕，窄螢幕縮為每排兩個。
+- 藥物紀錄：提供 Epinephrine、Atropine、Amiodarone 等預設藥物項目；一般版面每排顯示四個按鈕，窄螢幕縮為每排兩個。記錄時可輸入劑量及 Levophed、Dopamin、Fentanyl、Dormicum 速率。
 - 生命徵象與評估：可輸入初始評估、結案評估與血壓／心跳相關資料。
 - 急救結果：提供「恢復循環」及「死亡」等結果項目，並更新後端事件的結束時間、結果與停止狀態。
-- 急救歷史：依病人顯示時間、類別及紀錄內容。
+- 急救歷史：依病人顯示時間、類別及紀錄內容；首頁右側提供箭頭把手，點擊後側拉顯示歷史面板，再次點擊可收合。
 - 完整紀錄：急救事件建立後可讀取主檔、初始評估、處置明細及結案評估，並更新畫面歷史清單。
-- 設定功能：可新增、刪除及排序處置、藥物與急救結果項目。
+- 設定功能：可新增處置、藥物與急救結果項目，並以拖曳調整各類按鈕順序。設定頁沿用首頁的青綠色與白色卡片視覺；按「確定更新」後套用至首頁。若有未確認變更而選擇「返回首頁」，系統會詢問是否放棄；選「是」則不套用變更，選「否」則留在設定頁繼續確認更新。
 - 響應式介面：支援大型螢幕、平板及窄螢幕版面。
 - 離線降級：API 呼叫失敗時顯示錯誤提示並保留目前畫面的本機／測試資料；資料尚未建立離線同步佇列。
 - 資料匯出介面：介面已保留「匯出 Excel」按鈕；實際匯出流程尚未實作。
@@ -71,7 +71,7 @@
 
 ### 4.2.4 測試
 
-Flutter Widget Test 涵蓋病人面板計時、每位病人的計時隔離、儀表板區塊、病人紀錄切換、新增病人、窄螢幕版面、設定頁及項目排序等功能。`ApiService` 測試使用 Mock HTTP Client 驗證 MVP 請求路徑、JSON 欄位及錯誤回報。測試檔案位於 `test/widget_test.dart` 與 `test/api_service_test.dart`。
+Flutter Widget Test 涵蓋病人面板計時、每位病人的計時隔離、儀表板區塊、病人紀錄切換、新增病人、窄螢幕版面、處置與藥物按鈕每排四個的配置、急救歷史側拉面板、設定頁拖曳排序及未儲存變更的確認流程。`ApiService` 測試使用 Mock HTTP Client 驗證 MVP 請求路徑、JSON 欄位及錯誤回報。測試檔案位於 `test/widget_test.dart` 與 `test/api_service_test.dart`。
 
 目前前端 API 單元測試不等同於連接實際 MySQL 的端對端測試；仍需在後端與資料庫啟動的環境驗證完整流程。
 
@@ -117,8 +117,8 @@ Spring Boot 的 `ddl-auto` 維持 `none`，資料表需依既有 schema 管理�
 ### 4.4.1 Flutter 前端
 
 - `lib/main.dart`：應用程式入口，設定主題、名稱與啟動頁面。
-- `lib/screens/emergency_dashboard/emergency_dashboard_screen.dart`：急救儀表板、病人選取、紀錄新增及響應式版面。
-- `lib/screens/settings/settings_screen.dart`：處置、藥物及急救結果設定介面。
+- `lib/screens/emergency_dashboard/emergency_dashboard_screen.dart`：急救儀表板、病人選取、紀錄新增、響應式版面及急救歷史側拉面板。
+- `lib/screens/settings/settings_screen.dart`：處置、藥物及急救結果設定、拖曳排序與變更確認介面。
 - `lib/widgets/emergency/`：病人／時間面板、急救操作面板及歷史紀錄面板元件。
 - `lib/models/`：病人、急救紀錄及按鈕設定資料結構。
 - `lib/services/api_service.dart`：封裝病人、急救事件、評估、處置明細及完整紀錄的 HTTP 請求。

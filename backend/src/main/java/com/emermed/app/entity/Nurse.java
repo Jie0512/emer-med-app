@@ -17,11 +17,13 @@ public class Nurse {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id")
     private Integer id;
 
+    @Column(name = "name", length = 255)
     private String name;
 
-    @Column(unique = true)
+    @Column(name = "barcode", unique = true, length = 255)
     private String barcode;
 
     @OneToMany(mappedBy = "nurse")

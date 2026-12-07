@@ -6,4 +6,5 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface EmergencyLogRepository extends JpaRepository<EmergencyLog, Integer> {
+    boolean existsByPatient_Id(Integer patientId);
 }

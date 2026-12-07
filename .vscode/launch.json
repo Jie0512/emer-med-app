@@ -1,0 +1,36 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "dart",
+      "name": "Flutter Web (localhost:5000)",
+      "request": "launch",
+      "deviceId": "chrome",
+      "program": "${workspaceFolder}/lib/main.dart",
+      "toolArgs": [
+        "--web-hostname",
+        "localhost",
+        "--web-port",
+        "5000"
+      ]
+    },
+    {
+      "type": "java",
+      "name": "Launch EmergencyApplication",
+      "request": "launch",
+      "mainClass": "com.emermed.app.EmergencyApplication",
+      "projectName": "emer-med-app",
+      "cwd": "${workspaceFolder}/backend"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Emergency App (Java + Flutter Web)",
+      "configurations": [
+        "Launch EmergencyApplication",
+        "Flutter Web (localhost:5000)"
+      ],
+      "stopAll": true
+    }
+  ]
+}

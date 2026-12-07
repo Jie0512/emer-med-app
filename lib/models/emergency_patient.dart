@@ -1,21 +1,38 @@
 class EmergencyPatient {
-  const EmergencyPatient({required this.id, required this.name, this.barcode});
+  const EmergencyPatient({
+    required this.id,
+    required this.name,
+    required this.barcode,
+  });
 
   factory EmergencyPatient.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final name = json['name'];
+    final barcode = json['barcode'];
+    if (id == null || (name != null && name is! String) || barcode is! String) {
+      throw const FormatException(
+        'Patient response must include id and barcode',
+      );
+    }
     return EmergencyPatient(
-      id: json['id'].toString(),
-      name: json['name'] as String? ?? '',
-      barcode: json['barcode'] as String?,
+      id: id.toString(),
+      name: name as String? ?? '',
+      barcode: barcode,
     );
   }
 
   final String id;
   final String name;
-  final String? barcode;
+  final String barcode;
 
   int? get serverId => int.tryParse(id);
 
-  Map<String, dynamic> toJson() => {'name': name, 'barcode': barcode};
+  String get displayName => name.trim().isEmpty ? '待補姓名（$barcode）' : name;
+
+  Map<String, dynamic> toJson() => {
+    'name': name.trim().isEmpty ? null : name.trim(),
+    'barcode': barcode,
+  };
 }
 
 class EmergencyRecord {

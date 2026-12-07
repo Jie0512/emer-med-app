@@ -2,12 +2,19 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../models/emergency_nurse.dart';
 import '../models/emergency_patient.dart';
 
 class ApiService {
-  ApiService({http.Client? client, this.baseUrl = 'http://localhost:8080/api'})
+  ApiService({http.Client? client, String? baseUrl})
     : _client = client ?? http.Client(),
-      _ownsClient = client == null;
+      _ownsClient = client == null,
+      baseUrl = baseUrl ?? _defaultBaseUrl;
+
+  static const _defaultBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:8080/api',
+  );
 
   final http.Client _client;
   final bool _ownsClient;
@@ -37,6 +44,20 @@ class ApiService {
         .toList();
   }
 
+  Future<EmergencyPatient?> findPatientByBarcode(String barcode) async {
+    final normalizedBarcode = barcode.trim().toLowerCase();
+    final matches = (await findPatients(barcode: barcode))
+        .where(
+          (patient) =>
+              patient.barcode.trim().toLowerCase() == normalizedBarcode,
+        )
+        .toList();
+    if (matches.length > 1) {
+      throw const ApiException('同一病人條碼對應到多筆資料，請先整理病人資料');
+    }
+    return matches.isEmpty ? null : matches.single;
+  }
+
   Future<EmergencyPatient> createPatient(EmergencyPatient patient) async {
     final response = await _client
         .post(
@@ -50,6 +71,50 @@ class ApiService {
       throw const ApiException('新增病人 API 回傳格式錯誤');
     }
     return EmergencyPatient.fromJson(Map<String, dynamic>.from(body));
+  }
+
+  Future<EmergencyPatient> updatePatient(EmergencyPatient patient) async {
+    final patientId = patient.serverId;
+    if (patientId == null) {
+      throw const ApiException('病人資料缺少有效的伺服器 ID');
+    }
+    final body = await _request(
+      'PUT',
+      '/patients/$patientId',
+      data: patient.toJson(),
+    );
+    if (body is! Map) {
+      throw const ApiException('更新病人 API 回傳格式錯誤');
+    }
+    return EmergencyPatient.fromJson(Map<String, dynamic>.from(body));
+  }
+
+  Future<void> deletePatient(int patientId) async {
+    await _request('DELETE', '/patients/$patientId');
+  }
+
+  Future<EmergencyNurse> registerNurseBarcode(String barcode) async {
+    final body = await _request(
+      'POST',
+      '/nurses/scan',
+      data: {'barcode': barcode},
+    );
+    if (body is! Map) {
+      throw const ApiException('護理師掃碼 API 回傳格式錯誤');
+    }
+    return EmergencyNurse.fromJson(Map<String, dynamic>.from(body));
+  }
+
+  Future<EmergencyNurse> updateNurseName(int nurseId, String name) async {
+    final body = await _request(
+      'PUT',
+      '/nurses/$nurseId',
+      data: {'name': name},
+    );
+    if (body is! Map) {
+      throw const ApiException('更新護理師姓名 API 回傳格式錯誤');
+    }
+    return EmergencyNurse.fromJson(Map<String, dynamic>.from(body));
   }
 
   Future<int> createEmergencyLog({
@@ -167,6 +232,7 @@ class ApiService {
         await _client
             .put(uri, headers: _jsonHeaders, body: jsonEncode(data))
             .timeout(_timeout),
+      'DELETE' => await _client.delete(uri).timeout(_timeout),
       _ => throw ArgumentError.value(
         method,
         'method',
