@@ -41,10 +41,14 @@ class EmergencyRecord {
     required this.title,
     required this.category,
     this.serverId,
+    this.dosage,
+    this.dosageUnit = 'amp',
   });
 
   final DateTime timestamp;
   final String title;
   final String category;
   final int? serverId;
+  final double? dosage;
+  final String dosageUnit;
 }

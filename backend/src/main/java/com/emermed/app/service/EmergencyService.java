@@ -1,6 +1,7 @@
 package com.emermed.app.service;
 
 import com.emermed.app.dto.CompleteEmergencyRecord;
+import com.emermed.app.dto.DoctorCallRequest;
 import com.emermed.app.entity.ButtonStyle;
 import com.emermed.app.entity.EmergencyLog;
 import com.emermed.app.entity.LogE;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class EmergencyService {
@@ -131,6 +133,17 @@ public class EmergencyService {
     }
 
     @Transactional
+    public EmergencyLog updateDoctorCalls(
+            Integer emergencyLogId,
+            DoctorCallRequest request
+    ) {
+        EmergencyLog emergencyLog = requireEmergencyLog(emergencyLogId);
+        updateDoctorEntries(emergencyLog, request.calls(), false);
+        updateDoctorEntries(emergencyLog, request.arrivals(), true);
+        return emergencyLogRepository.save(emergencyLog);
+    }
+
+    @Transactional
     public LogE upsertOutcomeAssessment(Integer emergencyLogId, LogE assessment) {
         EmergencyLog emergencyLog = requireEmergencyLog(emergencyLogId);
         LogE persisted = logERepository.findById(emergencyLogId).orElse(new LogE());
@@ -155,6 +168,79 @@ public class EmergencyService {
         }
         return emergencyLogRepository.findById(emergencyLogId)
                 .orElseThrow(() -> new IllegalArgumentException("EmergencyLog not found: " + emergencyLogId));
+    }
+
+    private void updateDoctorEntries(
+            EmergencyLog emergencyLog,
+            Map<String, DoctorCallRequest.Entry> entries,
+            boolean arrival
+    ) {
+        if (entries == null) {
+            return;
+        }
+
+        entries.forEach((role, entry) -> {
+            if (entry == null) {
+                throw new IllegalArgumentException("Doctor call entry is required: " + role);
+            }
+            switch (role) {
+                case "resident" -> {
+                    if (arrival) {
+                        emergencyLog.setResidentArrive(entry.value());
+                        emergencyLog.setResidentArriveTime(entry.time());
+                    } else {
+                        emergencyLog.setResidentCall(entry.value());
+                        emergencyLog.setResidentCallTime(entry.time());
+                    }
+                }
+                case "chief" -> {
+                    if (arrival) {
+                        emergencyLog.setChiefArrive(entry.value());
+                        emergencyLog.setChiefArriveTime(entry.time());
+                    } else {
+                        emergencyLog.setChiefCall(entry.value());
+                        emergencyLog.setChiefCallTime(entry.time());
+                    }
+                }
+                case "attending" -> {
+                    if (arrival) {
+                        emergencyLog.setAttendingArrive(entry.value());
+                        emergencyLog.setAttendingArriveTime(entry.time());
+                    } else {
+                        emergencyLog.setAttendingCall(entry.value());
+                        emergencyLog.setAttendingCallTime(entry.time());
+                    }
+                }
+                case "anesthesiologist" -> {
+                    if (arrival) {
+                        emergencyLog.setAnesthesiologistArrive(entry.value());
+                        emergencyLog.setAnesthesiologistArriveTime(entry.time());
+                    } else {
+                        emergencyLog.setAnesthesiologistCall(entry.value());
+                        emergencyLog.setAnesthesiologistCallTime(entry.time());
+                    }
+                }
+                case "emergencyTeam" -> {
+                    if (arrival) {
+                        emergencyLog.setEmergencyTeamArrive(entry.value());
+                        emergencyLog.setEmergencyTeamArriveTime(entry.time());
+                    } else {
+                        emergencyLog.setEmergencyTeamCall(entry.value());
+                        emergencyLog.setEmergencyTeamCallTime(entry.time());
+                    }
+                }
+                case "other" -> {
+                    if (arrival) {
+                        emergencyLog.setOtherArrive(entry.value());
+                        emergencyLog.setOtherArriveTime(entry.time());
+                    } else {
+                        emergencyLog.setOtherCall(entry.value());
+                        emergencyLog.setOtherCallTime(entry.time());
+                    }
+                }
+                default -> throw new IllegalArgumentException("Unsupported doctor role: " + role);
+            }
+        });
     }
 
     private void copyInitialAssessment(LogO target, LogO source) {

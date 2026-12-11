@@ -10,8 +10,15 @@ import '../../services/api_service.dart';
 import '../../screens/settings/settings_screen.dart';
 import '../../widgets/emergency/barcode_scanner_dialog.dart';
 import '../../widgets/emergency/emergency_action_panel.dart';
+import '../../widgets/emergency/emergency_end_dialog.dart';
+import '../../widgets/emergency/doctor_call_dialog.dart';
+import '../../widgets/emergency/custom_medication_dialog.dart';
 import '../../widgets/emergency/emergency_history_panel.dart';
+import '../../widgets/emergency/emergency_start_dialog.dart';
+import '../../widgets/emergency/medication_dosage_dialog.dart';
 import '../../widgets/emergency/patient_time_panel.dart';
+import '../../widgets/emergency/treatment_value_dialog.dart';
+import '../../widgets/emergency/vital_signs_dialog.dart';
 
 class EmergencyDashboardScreen extends StatefulWidget {
   const EmergencyDashboardScreen({
@@ -327,13 +334,134 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
   }
 
   void _addRecord(String title, String category) {
+    if (title == '急救開始情形') {
+      unawaited(_beginEmergency());
+      return;
+    }
+
     if (category == '藥物') {
       unawaited(_addMedicationRecord(title));
       return;
     }
 
+    if (const {'同步電擊', '去顫電擊', 'Endo', 'IV Fluid'}.contains(title)) {
+      unawaited(_addTreatmentRecord(title, category));
+      return;
+    }
+
+    if (title == '呼叫醫師') {
+      unawaited(_addDoctorCallRecord());
+      return;
+    }
+
+    _recordAction(title, category);
+  }
+
+  Future<void> _addDoctorCallRecord() async {
+    final patient = _selectedPatient;
+    final emergencyLogId = _emergencyLogIds[patient.id];
+    if (emergencyLogId == null) {
+      _showApiError(const ApiException('請先開始急救，再記錄醫師呼叫與到達時間'));
+      return;
+    }
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const DoctorCallDialog(),
+    );
+    if (result == null || !mounted) return;
+
+    final calls = result['calls'] as Map<String, dynamic>;
+    final arrivals = result['arrivals'] as Map<String, dynamic>;
+    final timestamp = DateTime.now();
+    final details = <String>[];
+    for (final section in [('呼叫', calls), ('到達', arrivals)]) {
+      for (final entry in section.$2.entries) {
+        final values = Map<String, String>.from(entry.value as Map);
+        final time = values['time'];
+        if (time != null) {
+          details.add(
+            '${_doctorRoleName(entry.key)}${section.$1} '
+            '${_formatDoctorTime(time)}',
+          );
+        } else {
+          details.add('${_doctorRoleName(entry.key)}${section.$1}');
+        }
+      }
+    }
+
+    try {
+      await _apiService.saveDoctorCalls(
+        emergencyLogId,
+        calls: calls,
+        arrivals: arrivals,
+      );
+      if (details.isNotEmpty) {
+        await _apiService.addIntervention(emergencyLogId, {
+          'timestamp': timestamp.toIso8601String(),
+          'logTemplate': '通報: ${details.join('、')}',
+        });
+      }
+      await _refreshCompleteRecord(patient.id, emergencyLogId);
+    } catch (error) {
+      _showApiError(error);
+    }
+  }
+
+  String _formatDoctorTime(String value) {
+    final time = DateTime.parse(value).toLocal();
+    return '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}:'
+        '${time.second.toString().padLeft(2, '0')}';
+  }
+
+  String _doctorRoleName(String role) => switch (role) {
+    'resident' => '住院醫師',
+    'chief' => '總醫師',
+    'attending' => '主治醫師',
+    'anesthesiologist' => '麻醉科醫師',
+    'emergencyTeam' => '急救小組',
+    'other' => '其他',
+    _ => role,
+  };
+
+  Future<void> _addTreatmentRecord(String title, String category) async {
+    final values = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => TreatmentValueDialog(treatment: title),
+    );
+    if (values == null || !mounted) return;
+
+    final details = _formatTreatmentDetails(title, values);
+    _recordAction(title, category, details: details.isEmpty ? null : details);
+  }
+
+  String _formatTreatmentDetails(String title, Map<String, String> values) {
+    String valueFor(String key) => values[key]?.trim() ?? '';
+
+    return switch (title) {
+      '同步電擊' || '去顫電擊' => [
+        if (valueFor('energy').isNotEmpty) '${valueFor('energy')} 焦耳',
+        if (valueFor('times').isNotEmpty) '${valueFor('times')} 次',
+      ].join('，'),
+      'Endo' => [
+        if (valueFor('tubeSize').isNotEmpty)
+          '放置 ${valueFor('tubeSize')} mm 氣管內管',
+        if (valueFor('fixationLength').isNotEmpty)
+          '固定 ${valueFor('fixationLength')} cm',
+        '予氧氣 Ambu Bagging',
+      ].join('，'),
+      'IV Fluid' =>
+        valueFor('volume').isEmpty ? '' : '建立輸液 ${valueFor('volume')} ML',
+      _ => '',
+    };
+  }
+
+  void _recordAction(String title, String category, {String? details}) {
     final timestamp = DateTime.now();
     final patient = _selectedPatient;
+    final recordTitle = details == null ? title : '$title（$details）';
     setState(() {
       _records
           .putIfAbsent(_selectedPatientId, () => [])
@@ -341,12 +469,66 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
             0,
             EmergencyRecord(
               timestamp: timestamp,
-              title: title,
+              title: recordTitle,
               category: category,
             ),
           );
     });
-    unawaited(_syncRecord(patient, title, category, timestamp));
+    unawaited(
+      _syncRecord(patient, title, category, timestamp, details: details),
+    );
+  }
+
+  Future<bool> _beginEmergency() async {
+    final patient = _selectedPatient;
+    final assessment = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const EmergencyStartDialog(),
+    );
+    if (assessment == null || !mounted) return false;
+    if (patient.serverId == null) {
+      _showApiError(const ApiException('病人資料缺少有效的伺服器 ID'));
+      return false;
+    }
+    if (!_startingPatients.add(patient.id)) return false;
+
+    final timestamp = DateTime.now();
+    try {
+      var emergencyLogId = _emergencyLogIds[patient.id];
+      if (emergencyLogId == null) {
+        emergencyLogId = await _apiService.createEmergencyLog(
+          patientId: patient.serverId!,
+          startTime: timestamp,
+        );
+        _emergencyLogIds[patient.id] = emergencyLogId;
+      }
+      await _apiService.saveInitialAssessment(emergencyLogId, assessment);
+      if (!mounted) return false;
+
+      setState(() {
+        _records
+            .putIfAbsent(patient.id, () => [])
+            .insert(
+              0,
+              EmergencyRecord(
+                timestamp: timestamp,
+                title: '急救開始情形',
+                category: '系統紀錄',
+              ),
+            );
+      });
+      try {
+        await _refreshCompleteRecord(patient.id, emergencyLogId);
+      } catch (error) {
+        _showApiError(error);
+      }
+      return true;
+    } catch (error) {
+      _showApiError(error);
+      return false;
+    } finally {
+      _startingPatients.remove(patient.id);
+    }
   }
 
   Future<void> _addMedicationRecord(String title) async {
@@ -357,15 +539,26 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
       return;
     }
 
-    final medication = await _showMedicationDialog();
+    final isCustom = title == '其他';
+    final medication = isCustom
+        ? await showDialog<Map<String, dynamic>>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => const CustomMedicationDialog(),
+          )
+        : await _showMedicationDialog(title);
     if (medication == null || !mounted) return;
 
+    final medicationName = medication['name'] as String? ?? title;
+    final dosageUnit = medication['unit'] as String? ?? 'amp';
     final timestamp = DateTime.now();
     try {
       await _apiService.addIntervention(emergencyLogId, {
         'timestamp': timestamp.toIso8601String(),
-        'logTemplate': '藥物: $title',
-        ...medication,
+        'logTemplate': isCustom
+            ? '藥物: $medicationName（單位：$dosageUnit）'
+            : '藥物: $title',
+        'dosage': medication['dosage'],
       });
       await _refreshCompleteRecord(patient.id, emergencyLogId);
     } catch (error) {
@@ -377,8 +570,9 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
     EmergencyPatient patient,
     String title,
     String category,
-    DateTime timestamp,
-  ) async {
+    DateTime timestamp, {
+    String? details,
+  }) async {
     try {
       if (title == '急救開始情形') {
         if (patient.serverId == null ||
@@ -431,7 +625,8 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
       } else {
         await _apiService.addIntervention(emergencyLogId, {
           'timestamp': timestamp.toIso8601String(),
-          'logTemplate': '$category: $title',
+          'logTemplate':
+              '$category: $title${details == null ? '' : '（$details）'}',
         });
       }
       await _refreshCompleteRecord(patient.id, emergencyLogId);
@@ -440,116 +635,21 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
     }
   }
 
-  Future<Map<String, dynamic>?> _showMedicationDialog() async {
-    const fields = ['dosage', 'levophed', 'dopamin', 'fentanyl', 'dormicum'];
-    final values = <String, String>{};
+  Future<Map<String, dynamic>?> _showMedicationDialog(String title) {
     return showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('輸入給藥劑量與速率'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final field in fields)
-                TextField(
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(labelText: field),
-                  onChanged: (value) => values[field] = value,
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, {
-              for (final field in fields)
-                field: double.tryParse(values[field]?.trim() ?? ''),
-            }),
-            child: const Text('確定'),
-          ),
-        ],
-      ),
+      barrierDismissible: false,
+      builder: (_) => MedicationDosageDialog(medicationName: title),
     );
   }
 
   Future<Map<String, dynamic>?> _showAssessmentDialog({
     required bool initial,
-  }) async {
-    final fields = initial
-        ? <String, String>{
-            'hasPulse': '脈搏（0/1）',
-            'breathe': '呼吸',
-            'spo2': '血氧 SPO2',
-            'heartRate': '心率',
-            'heartbeat': '心跳',
-            'bloodPressure': '血壓',
-            'gcs': 'GCS',
-            'pupilSize': '瞳孔大小',
-          }
-        : <String, String>{
-            'hasPulse': '脈搏（0/1）',
-            'breathe': '呼吸',
-            'spo2': '血氧 SPO2',
-            'heartRate': '心率',
-            'heartbeat': '心跳',
-            'bloodPressure': '血壓',
-            'destination': '結案去向',
-          };
-    final controllers = {
-      for (final entry in fields.entries) entry.key: TextEditingController(),
-    };
-    try {
-      return await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(initial ? '初始評估' : '結案評估'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final entry in fields.entries)
-                  TextField(
-                    controller: controllers[entry.key],
-                    keyboardType: entry.key == 'hasPulse'
-                        ? TextInputType.number
-                        : TextInputType.text,
-                    decoration: InputDecoration(labelText: entry.value),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, {
-                for (final entry in controllers.entries)
-                  entry.key: entry.key == 'hasPulse'
-                      ? int.tryParse(entry.value.text.trim())
-                      : entry.value.text.trim().isEmpty
-                      ? null
-                      : entry.value.text.trim(),
-              }),
-              child: const Text('儲存'),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      for (final controller in controllers.values) {
-        controller.dispose();
-      }
-    }
-  }
+  }) => showDialog<Map<String, dynamic>>(
+    context: context,
+    builder: (_) =>
+        initial ? const VitalSignsDialog() : const EmergencyEndDialog(),
+  );
 
   Future<void> _refreshCompleteRecord(
     String patientId,
@@ -596,12 +696,17 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
               DateTime.tryParse(entry['timestamp']?.toString() ?? '') ??
               DateTime.now(),
           title: template.contains(': ')
-              ? template.substring(template.indexOf(': ') + 2)
+              ? template
+                    .substring(template.indexOf(': ') + 2)
+                    .replaceFirst(RegExp(r'（單位：.*）$'), '')
               : template.isEmpty
               ? '急救紀錄'
               : template,
           category: _categoryForTemplate(template),
           serverId: (entry['id'] as num?)?.toInt(),
+          dosage: (entry['dosage'] as num?)?.toDouble(),
+          dosageUnit:
+              RegExp(r'（單位：(.*)）$').firstMatch(template)?.group(1) ?? 'amp',
         ),
       );
     }
@@ -689,6 +794,7 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
               recordCount: selectedRecords.length,
               latestRecordTitle: latestRecordTitle,
               onRecordAction: _addRecord,
+              onStartEmergency: _beginEmergency,
             ),
           ),
         ],
@@ -723,6 +829,7 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
               recordCount: selectedRecords.length,
               latestRecordTitle: latestRecordTitle,
               onRecordAction: _addRecord,
+              onStartEmergency: _beginEmergency,
             ),
           ),
         ],
@@ -756,6 +863,7 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
             recordCount: selectedRecords.length,
             latestRecordTitle: latestRecordTitle,
             onRecordAction: _addRecord,
+            onStartEmergency: _beginEmergency,
           ),
         ),
       ],

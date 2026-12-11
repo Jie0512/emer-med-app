@@ -2,6 +2,7 @@ package com.emermed.app.controller;
 
 import com.emermed.app.dto.CompleteEmergencyRecord;
 import com.emermed.app.dto.CreateEmergencyRequest;
+import com.emermed.app.dto.DoctorCallRequest;
 import com.emermed.app.dto.EndEmergencyRequest;
 import com.emermed.app.dto.LogIRequest;
 import com.emermed.app.entity.EmergencyLog;
@@ -83,6 +84,14 @@ public class EmergencyController {
                 request.outcome(),
                 request.isStop()
         );
+    }
+
+    @PutMapping("/{emergencyLogId}/doctor-calls")
+    public EmergencyLog updateDoctorCalls(
+            @PathVariable Integer emergencyLogId,
+            @RequestBody DoctorCallRequest request
+    ) {
+        return emergencyService.updateDoctorCalls(emergencyLogId, request);
     }
 
     @PutMapping("/{emergencyLogId}/outcome-assessment")

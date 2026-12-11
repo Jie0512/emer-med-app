@@ -69,13 +69,26 @@ class EmergencyHistoryPanel extends StatelessWidget {
                                 ),
                               ),
                               Expanded(
-                                child: Text(
-                                  record.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      record.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    if (record.dosage != null)
+                                      Text(
+                                        '劑量：${_formatDosage(record.dosage!)} ${record.dosageUnit}',
+                                        style: const TextStyle(
+                                          color: Color(0xFF85939A),
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -154,6 +167,8 @@ class EmergencyHistoryPanel extends StatelessWidget {
                         time: _formatTime(record.timestamp),
                         title: record.title,
                         category: record.category,
+                        dosage: record.dosage,
+                        dosageUnit: record.dosageUnit,
                         isLatest: index == 0,
                       );
                     },
@@ -187,6 +202,11 @@ class EmergencyHistoryPanel extends StatelessWidget {
       '${time.hour.toString().padLeft(2, '0')}:'
       '${time.minute.toString().padLeft(2, '0')}:'
       '${time.second.toString().padLeft(2, '0')}';
+
+  static String _formatDosage(double dosage) =>
+      dosage == dosage.truncateToDouble()
+      ? dosage.toStringAsFixed(0)
+      : dosage.toString();
 }
 
 class _HistoryEvent extends StatelessWidget {
@@ -194,12 +214,16 @@ class _HistoryEvent extends StatelessWidget {
     required this.time,
     required this.title,
     required this.category,
+    required this.dosage,
+    required this.dosageUnit,
     required this.isLatest,
   });
 
   final String time;
   final String title;
   final String category;
+  final double? dosage;
+  final String dosageUnit;
   final bool isLatest;
 
   @override
@@ -230,6 +254,16 @@ class _HistoryEvent extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              if (dosage != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '劑量：${EmergencyHistoryPanel._formatDosage(dosage!)} $dosageUnit',
+                  style: const TextStyle(
+                    color: Color(0xFF85939A),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
               const SizedBox(height: 2),
               Text(
                 category,

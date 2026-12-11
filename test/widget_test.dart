@@ -97,6 +97,18 @@ Future<void> addTestPatient(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> startEmergency(WidgetTester tester) async {
+  await tester.tap(find.text('急救開始情形'));
+  await tester.pumpAndSettle();
+  expect(
+    find.byKey(const ValueKey('emergency-start-dialog-title')),
+    findsOneWidget,
+  );
+  expect(find.byKey(const ValueKey('emergency-start-confirm')), findsOneWidget);
+  await tester.tap(find.byKey(const ValueKey('emergency-start-confirm')));
+  await tester.pumpAndSettle();
+}
+
 Future<void> openSettings(WidgetTester tester) async {
   final settingsButton = find.byIcon(Icons.settings_outlined);
   await tester.ensureVisible(settingsButton);
@@ -185,8 +197,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(tester.widget<Text>(timer).data, '00:00:00');
 
-    await tester.tap(find.text('急救開始情形'));
-    await tester.pump();
+    await startEmergency(tester);
     await waitForTimerTick();
     final patientBTime = tester.widget<Text>(timer).data;
     expect(patientBTime, isNot('00:00:00'));
@@ -197,8 +208,7 @@ void main() {
     await waitForTimerTick();
     expect(tester.widget<Text>(timer).data, '00:00:00');
 
-    await tester.tap(find.text('急救開始情形'));
-    await tester.pump();
+    await startEmergency(tester);
     await waitForTimerTick();
     final patientOneTime = tester.widget<Text>(timer).data;
     expect(patientOneTime, isNot('00:00:00'));
@@ -282,6 +292,16 @@ void main() {
 
     await tester.tap(find.text('同步電擊').first);
     await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('treatment-value-energy')),
+      '120',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('treatment-value-times')),
+      '1',
+    );
+    await tester.tap(find.byKey(const ValueKey('treatment-value-confirm')));
+    await tester.pumpAndSettle();
     expect(find.text('1 筆'), findsOneWidget);
     expect(find.textContaining('最近：同步電擊'), findsOneWidget);
 
@@ -318,8 +338,7 @@ void main() {
 
     final requests = await pumpApp(tester);
     await addTestPatient(tester, '給藥測試病人');
-    await tester.tap(find.text('急救開始情形'));
-    await tester.pumpAndSettle();
+    await startEmergency(tester);
 
     final medicationButton = find.byKey(
       const ValueKey('action-藥物-Epinephrine'),
@@ -327,8 +346,12 @@ void main() {
     await tester.ensureVisible(medicationButton);
     await tester.tap(medicationButton);
     await tester.pumpAndSettle();
-    expect(find.text('輸入給藥劑量與速率'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, '1.5');
+    expect(find.text('藥物: Epinephrine'), findsOneWidget);
+    expect(find.text('amp'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('medication-dosage-value')),
+      findsOneWidget,
+    );
     expect(
       requests.where(
         (request) =>
@@ -337,7 +360,7 @@ void main() {
       isEmpty,
     );
 
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byKey(const ValueKey('medication-cancel')));
     await tester.pumpAndSettle();
     expect(find.textContaining('1 筆紀錄'), findsOneWidget);
     expect(
@@ -351,8 +374,10 @@ void main() {
     await tester.ensureVisible(medicationButton);
     await tester.tap(medicationButton);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '1.5');
-    await tester.tap(find.text('確定'));
+    await tester.tap(find.byKey(const ValueKey('medication-key-1')));
+    await tester.tap(find.byKey(const ValueKey('medication-key-.')));
+    await tester.tap(find.byKey(const ValueKey('medication-key-5')));
+    await tester.tap(find.byKey(const ValueKey('medication-confirm')));
     await tester.pumpAndSettle();
 
     final interventionRequest = requests.singleWhere(
@@ -364,6 +389,481 @@ void main() {
     expect(intervention['dosage'], 1.5);
     expect(intervention['logTemplate'], '藥物: Epinephrine');
     expect(find.textContaining('2 筆紀錄'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('劑量：1.5 amp'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('other medication accepts a custom name, dosage, and unit', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '其他藥物測試病人');
+    await startEmergency(tester);
+
+    final otherButton = find.byKey(const ValueKey('action-藥物-其他'));
+    await tester.ensureVisible(otherButton);
+    await tester.tap(otherButton);
+    await tester.pumpAndSettle();
+    expect(find.text('其他（請手動輸入）'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('custom-medication-unit')),
+          )
+          .controller!
+          .text,
+      'amp',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('custom-medication-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('請輸入藥物名稱'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-medication-name')),
+      '自訂藥物',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-medication-dosage')),
+      '2.5',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-medication-unit')),
+      'mg',
+    );
+    await tester.tap(find.byKey(const ValueKey('custom-medication-confirm')));
+    await tester.pumpAndSettle();
+
+    final intervention = jsonDecode(
+      requests
+          .singleWhere(
+            (request) =>
+                request.method == 'POST' && request.url.path.endsWith('/log-i'),
+          )
+          .body,
+    ) as Map<String, dynamic>;
+    expect(intervention['dosage'], 2.5);
+    expect(intervention['logTemplate'], '藥物: 自訂藥物（單位：mg）');
+
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('自訂藥物'), findsOneWidget);
+    expect(find.text('劑量：2.5 mg'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'initial vital signs dialog records heart rate and blood pressure',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final requests = await pumpApp(tester);
+      await addTestPatient(tester, '生命徵象測試病人');
+      await startEmergency(tester);
+      await tester.tap(find.text('新增血壓 / 心跳'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('新增血壓心跳紀錄'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('heart-rate-undetectable')));
+      await tester.enterText(
+        find.byKey(const ValueKey('blood-pressure-systolic')),
+        '120',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('blood-pressure-diastolic')),
+        '80',
+      );
+      await tester.tap(find.byKey(const ValueKey('vital-signs-confirm')));
+      await tester.pumpAndSettle();
+
+      final request = requests
+          .where(
+            (request) =>
+                request.method == 'PUT' &&
+                request.url.path.endsWith('/initial-assessment'),
+          )
+          .last;
+      final assessment = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(assessment['heartRate'], '測不到');
+      expect(assessment['bloodPressure'], '120/80');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('starting emergency saves the initial assessment dialog values', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '急救開始測試病人');
+    await tester.tap(find.text('急救開始情形'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('emergency-start-dialog-title')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('first-monitor-rhythm')));
+    await tester.pumpAndSettle();
+    for (final rhythm in [
+      'sinus rhythm',
+      'VT',
+      'Pulseless VT',
+      'VF',
+      'AF',
+      'PSVT',
+      'AV block',
+      'PEA',
+      'Asystole',
+      'Bradycardia',
+      'Tachycardia',
+      '其他',
+    ]) {
+      expect(
+        find.text(rhythm),
+        rhythm == '其他' ? findsNWidgets(2) : findsOneWidget,
+      );
+    }
+    await tester.tap(find.text('sinus rhythm'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('left-pupil-size')), '3');
+    await tester.enterText(
+      find.byKey(const ValueKey('right-pupil-size')),
+      '4.5',
+    );
+    await tester.tap(find.byKey(const ValueKey('right-pupil-response')));
+    await tester.pumpAndSettle();
+    for (final symbol in ['+', '-', '±']) {
+      expect(find.text(symbol), findsWidgets);
+    }
+    await tester.tap(find.text('±').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('breathing-measurable')));
+    await tester.enterText(find.byKey(const ValueKey('breathing-value')), '16');
+    await tester.tap(find.byKey(const ValueKey('spo2-measurable')));
+    await tester.enterText(find.byKey(const ValueKey('spo2-value')), '98');
+    await tester.tap(
+      find.byKey(const ValueKey('initial-heart-rate-measurable')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('initial-heart-rate-value')),
+      '82',
+    );
+    await tester.tap(find.byKey(const ValueKey('blood-pressure-measurable')));
+    await tester.enterText(
+      find.byKey(const ValueKey('blood-pressure-systolic')),
+      '120',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('blood-pressure-diastolic')),
+      '80',
+    );
+    await tester.tap(find.byKey(const ValueKey('pulse-present')));
+    await tester.tap(find.byKey(const ValueKey('emergency-start-confirm')));
+    await tester.pumpAndSettle();
+
+    final createRequest = requests.singleWhere(
+      (request) =>
+          request.method == 'POST' && request.url.path == '/api/emergency-logs',
+    );
+    expect(jsonDecode(createRequest.body), containsPair('patientId', 1));
+    final assessmentRequest = requests.singleWhere(
+      (request) =>
+          request.method == 'PUT' &&
+          request.url.path.endsWith('/initial-assessment'),
+    );
+    final assessment =
+        jsonDecode(assessmentRequest.body) as Map<String, dynamic>;
+    expect(assessment['gcs'], 'E1 V1 M1');
+    expect(assessment['pupilSize'], '左3 mm +，右4.5 mm ±');
+    expect(assessment['breathe'], '16');
+    expect(assessment['spo2'], '98');
+    expect(assessment['heartRate'], '82');
+    expect(assessment['bloodPressure'], '120/80');
+    expect(assessment['hasPulse'], 1);
+    expect(assessment['heartbeat'], 'sinus rhythm');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'cancelling emergency start does not create a record or start timer',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final requests = await pumpApp(tester);
+      await addTestPatient(tester, '取消急救測試病人');
+      await tester.tap(find.text('急救開始情形'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('emergency-start-cancel')));
+      await tester.pumpAndSettle();
+
+      expect(
+        requests.where(
+          (request) =>
+              request.method == 'POST' &&
+              request.url.path == '/api/emergency-logs',
+        ),
+        isEmpty,
+      );
+      expect(
+        find.byKey(const ValueKey('emergency-elapsed-time')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('emergency-elapsed-time')))
+            .data,
+        '00:00:00',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('emergency end dialog saves assessment and destination', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '急救結束測試病人');
+    await startEmergency(tester);
+    await tester.tap(find.text('急救結束情形'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('輸入結束情況'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('end-pulse-present')));
+    await tester.tap(find.byKey(const ValueKey('end-breathing-measurable')));
+    await tester.enterText(
+      find.byKey(const ValueKey('end-breathing-value')),
+      '18',
+    );
+    await tester.tap(find.byKey(const ValueKey('end-spo2-measurable')));
+    await tester.enterText(find.byKey(const ValueKey('end-spo2-value')), '97');
+    await tester.tap(find.byKey(const ValueKey('end-heart-rate-measurable')));
+    await tester.enterText(
+      find.byKey(const ValueKey('end-heart-rate-value')),
+      '76',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('end-blood-pressure-measurable')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('end-blood-pressure-systolic')),
+      '118',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('end-blood-pressure-diastolic')),
+      '78',
+    );
+    await tester.tap(find.byKey(const ValueKey('end-monitor-rhythm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('AF').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('emergency-destination')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ICU').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('outcome-assessment-confirm')));
+    await tester.pumpAndSettle();
+
+    final endRequest = requests.singleWhere(
+      (request) => request.method == 'PUT' && request.url.path.endsWith('/end'),
+    );
+    expect(
+      (jsonDecode(endRequest.body) as Map<String, dynamic>)['outcome'],
+      'ICU',
+    );
+    final assessmentRequest = requests.singleWhere(
+      (request) =>
+          request.method == 'PUT' &&
+          request.url.path.endsWith('/outcome-assessment'),
+    );
+    final assessment =
+        jsonDecode(assessmentRequest.body) as Map<String, dynamic>;
+    expect(assessment['hasPulse'], 1);
+    expect(assessment['heartbeat'], 'AF');
+    expect(assessment['breathe'], '18');
+    expect(assessment['spo2'], '97');
+    expect(assessment['heartRate'], '76');
+    expect(assessment['bloodPressure'], '118/78');
+    expect(assessment['destination'], 'ICU');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('selected treatment actions collect and save their values', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '處置數值測試病人');
+    await startEmergency(tester);
+
+    Future<void> enterValues(
+      String treatment,
+      Map<String, String> values,
+    ) async {
+      final button = find.byKey(ValueKey('action-急救措施-$treatment'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('請輸入數值'), findsOneWidget);
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('treatment-value-row')))
+            .height,
+        lessThan(60),
+      );
+      for (final entry in values.entries) {
+        await tester.enterText(
+          find.byKey(ValueKey('treatment-value-${entry.key}')),
+          entry.value,
+        );
+      }
+      await tester.tap(find.byKey(const ValueKey('treatment-value-confirm')));
+      await tester.pumpAndSettle();
+    }
+
+    await enterValues('同步電擊', {'energy': '120', 'times': '2'});
+    await enterValues('去顫電擊', {'energy': '200', 'times': '1'});
+    await enterValues('Endo', {'tubeSize': '7.5', 'fixationLength': '21'});
+    await enterValues('IV Fluid', {'volume': '500'});
+
+    final interventionRequests = requests
+        .where(
+          (request) =>
+              request.method == 'POST' && request.url.path.endsWith('/log-i'),
+        )
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .toList();
+    expect(
+      interventionRequests.map((entry) => entry['logTemplate']),
+      containsAll([
+        '急救措施: 同步電擊（120 焦耳，2 次）',
+        '急救措施: 去顫電擊（200 焦耳，1 次）',
+        '急救措施: Endo（放置 7.5 mm 氣管內管，固定 21 cm，予氧氣 Ambu Bagging）',
+        '急救措施: IV Fluid（建立輸液 500 ML）',
+      ]),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('同步電擊（120 焦耳，2 次）'), findsOneWidget);
+    expect(find.text('去顫電擊（200 焦耳，1 次）'), findsOneWidget);
+    expect(
+      find.text('Endo（放置 7.5 mm 氣管內管，固定 21 cm，予氧氣 Ambu Bagging）'),
+      findsOneWidget,
+    );
+    expect(find.text('IV Fluid（建立輸液 500 ML）'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('doctor call dialog records and saves call and arrival times', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '醫師呼叫測試病人');
+    await startEmergency(tester);
+    await tester.tap(find.text('呼叫醫師'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('呼叫醫師紀錄'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('doctor-call-cancel')));
+    await tester.pumpAndSettle();
+    expect(
+      requests.where(
+        (request) =>
+            request.method == 'PUT' &&
+            request.url.path.endsWith('/doctor-calls'),
+      ),
+      isEmpty,
+    );
+
+    await tester.tap(find.text('呼叫醫師'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('doctor-call-call-resident')),
+      '王醫師',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('doctor-call-clock-call-resident')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('doctor-call-clock-arrive-chief')),
+    );
+    await tester.pumpAndSettle();
+    for (final fieldKey in ['call-resident', 'arrive-chief']) {
+      final timeLabel = tester.widget<Text>(
+        find.byKey(ValueKey('doctor-call-time-$fieldKey')),
+      );
+      expect(
+        find.byKey(ValueKey('doctor-call-time-$fieldKey')),
+        findsOneWidget,
+      );
+      expect(
+        timeLabel.data,
+        matches(RegExp(r'^時間: \d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}$')),
+      );
+    }
+
+    await tester.tap(find.byKey(const ValueKey('doctor-call-confirm')));
+    await tester.pumpAndSettle();
+
+    final saveRequest = requests.singleWhere(
+      (request) =>
+          request.method == 'PUT' && request.url.path.endsWith('/doctor-calls'),
+    );
+    final payload = jsonDecode(saveRequest.body) as Map<String, dynamic>;
+    final calls = payload['calls'] as Map<String, dynamic>;
+    final arrivals = payload['arrivals'] as Map<String, dynamic>;
+    final residentCall = calls['resident'] as Map<String, dynamic>;
+    final chiefArrival = arrivals['chief'] as Map<String, dynamic>;
+    expect(residentCall['value'], '王醫師');
+    expect(residentCall['time'], matches(RegExp(r'^\d{4}-\d\d-\d\dT')));
+    expect(chiefArrival['value'], '1');
+    expect(chiefArrival['time'], matches(RegExp(r'^\d{4}-\d\d-\d\dT')));
+
+    final timelineRequest = requests.singleWhere(
+      (request) =>
+          request.method == 'POST' &&
+          request.url.path.endsWith('/log-i') &&
+          (jsonDecode(request.body) as Map<String, dynamic>)['logTemplate']
+              .toString()
+              .contains('呼叫'),
+    );
+    expect(
+      (jsonDecode(timelineRequest.body) as Map<String, dynamic>)['logTemplate'],
+      contains('住院醫師呼叫'),
+    );
     expect(tester.takeException(), isNull);
   });
 

@@ -20,7 +20,10 @@
       "request": "launch",
       "mainClass": "com.emermed.app.EmergencyApplication",
       "projectName": "emer-med-app",
-      "cwd": "${workspaceFolder}/backend"
+      "cwd": "${workspaceFolder}/backend",
+      "env": {
+        "DB_PASSWORD": "${env:DB_PASSWORD}"
+      }
     }
   ],
   "compounds": [

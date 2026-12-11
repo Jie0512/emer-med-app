@@ -148,6 +148,18 @@ class ApiService {
     );
   }
 
+  Future<void> saveDoctorCalls(
+    int emergencyLogId, {
+    required Map<String, dynamic> calls,
+    required Map<String, dynamic> arrivals,
+  }) async {
+    await _request(
+      'PUT',
+      '/emergency-logs/$emergencyLogId/doctor-calls',
+      data: {'calls': calls, 'arrivals': arrivals},
+    );
+  }
+
   Future<Map<String, dynamic>> addIntervention(
     int emergencyLogId,
     Map<String, dynamic> intervention,

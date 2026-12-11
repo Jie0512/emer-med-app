@@ -13,6 +13,7 @@ class EmergencyActionPanel extends StatefulWidget {
     required this.recordCount,
     required this.latestRecordTitle,
     required this.onRecordAction,
+    required this.onStartEmergency,
   });
 
   final EmergencyActionConfig config;
@@ -21,6 +22,7 @@ class EmergencyActionPanel extends StatefulWidget {
   final int recordCount;
   final String latestRecordTitle;
   final void Function(String title, String category) onRecordAction;
+  final Future<bool> Function() onStartEmergency;
   static const _teal = Color(0xFF176B72);
   static const _emergencyRed = Color(0xFFD64B45);
 
@@ -36,7 +38,10 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
   Stopwatch get _currentStopwatch =>
       _patientStopwatches.putIfAbsent(widget.patientId, Stopwatch.new);
 
-  void _startEmergency() {
+  Future<void> _startEmergency() async {
+    final shouldStart = await widget.onStartEmergency();
+    if (!shouldStart || !mounted) return;
+
     final stopwatch = _currentStopwatch;
     if (!_completedPatients.contains(widget.patientId) &&
         !stopwatch.isRunning) {
@@ -48,7 +53,6 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
     }
 
     setState(() {});
-    widget.onRecordAction('急救開始情形', '系統紀錄');
   }
 
   void _completeEmergency(String outcome) {
@@ -85,7 +89,7 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
                 recordCount: widget.recordCount,
                 latestRecordTitle: widget.latestRecordTitle,
                 elapsedTime: _formatElapsedTime(_currentStopwatch.elapsed),
-                onStartEmergency: _startEmergency,
+                onStartEmergency: () => _startEmergency(),
                 onRecordAction: widget.onRecordAction,
               ),
             ),
@@ -111,7 +115,10 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
               title: '藥物',
               subtitle: '常用急救藥物',
               child: _ActionGrid(
-                actions: config.medications,
+                actions: [
+                  ...config.medications.where((action) => action != '其他'),
+                  '其他',
+                ],
                 columns: 4,
                 category: '藥物',
                 onAction: widget.onRecordAction,
