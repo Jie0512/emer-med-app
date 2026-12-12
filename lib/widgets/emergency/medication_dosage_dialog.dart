@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
 class MedicationDosageDialog extends StatefulWidget {
-  const MedicationDosageDialog({super.key, required this.medicationName});
+  const MedicationDosageDialog({
+    super.key,
+    required this.medicationName,
+    this.initialDosage = '1',
+  });
 
   final String medicationName;
+  final String initialDosage;
 
   @override
   State<MedicationDosageDialog> createState() => _MedicationDosageDialogState();
@@ -14,9 +19,15 @@ class _MedicationDosageDialogState extends State<MedicationDosageDialog> {
   static const _keyColor = Color(0xFFFAF7FC);
   static const _accent = Color(0xFF7055A8);
 
-  var _dosage = '1';
+  late String _dosage;
   var _isInitialValue = true;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _dosage = widget.initialDosage;
+  }
 
   void _append(String value) {
     setState(() {

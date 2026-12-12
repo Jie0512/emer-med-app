@@ -15,6 +15,7 @@ import '../../widgets/emergency/doctor_call_dialog.dart';
 import '../../widgets/emergency/custom_medication_dialog.dart';
 import '../../widgets/emergency/emergency_history_panel.dart';
 import '../../widgets/emergency/emergency_start_dialog.dart';
+import '../../widgets/emergency/epinephrine_reminder_dialog.dart';
 import '../../widgets/emergency/medication_dosage_dialog.dart';
 import '../../widgets/emergency/patient_time_panel.dart';
 import '../../widgets/emergency/treatment_value_dialog.dart';
@@ -25,10 +26,12 @@ class EmergencyDashboardScreen extends StatefulWidget {
     super.key,
     this.apiService,
     this.barcodeScanner,
+    this.epinephrineReminderSound,
   });
 
   final ApiService? apiService;
   final BarcodeScannerCallback? barcodeScanner;
+  final Future<void> Function()? epinephrineReminderSound;
 
   @override
   State<EmergencyDashboardScreen> createState() =>
@@ -47,6 +50,13 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
   final Map<String, List<EmergencyRecord>> _records = {};
   final Map<String, int> _emergencyLogIds = {};
   final Set<String> _startingPatients = {};
+  final Map<String, int> _epinephrineSecondsRemaining = {};
+  final Map<String, int> _epinephrineDoseCounts = {};
+  final Map<String, double> _epinephrineLastDoses = {};
+  final Set<String> _epinephrineReminderStoppedPatients = {};
+  final Set<String> _completedEmergencyPatients = {};
+  Timer? _epinephrineTicker;
+  String? _activeEpinephrineReminderPatientId;
 
   @override
   void initState() {
@@ -57,6 +67,7 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
 
   @override
   void dispose() {
+    _epinephrineTicker?.cancel();
     _apiService.close();
     super.dispose();
   }
@@ -324,10 +335,19 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
         _records.remove(patient.id);
         _emergencyLogIds.remove(patient.id);
         _startingPatients.remove(patient.id);
+        _epinephrineSecondsRemaining.remove(patient.id);
+        _epinephrineDoseCounts.remove(patient.id);
+        _epinephrineLastDoses.remove(patient.id);
+        _epinephrineReminderStoppedPatients.remove(patient.id);
+        _completedEmergencyPatients.remove(patient.id);
         if (_selectedPatientId == patient.id) {
           _selectedPatientId = _patients.isEmpty ? '' : _patients.first.id;
         }
       });
+      if (_epinephrineSecondsRemaining.isEmpty) {
+        _epinephrineTicker?.cancel();
+        _epinephrineTicker = null;
+      }
     } catch (error) {
       _showApiError(error);
     }
@@ -462,6 +482,10 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
     final timestamp = DateTime.now();
     final patient = _selectedPatient;
     final recordTitle = details == null ? title : '$title（$details）';
+    if (category == '急救結果') {
+      _completedEmergencyPatients.add(patient.id);
+      _stopEpinephrineReminder(patient.id);
+    }
     setState(() {
       _records
           .putIfAbsent(_selectedPatientId, () => [])
@@ -561,6 +585,10 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
         'dosage': medication['dosage'],
       });
       await _refreshCompleteRecord(patient.id, emergencyLogId);
+      if (title == 'Epinephrine') {
+        _epinephrineReminderStoppedPatients.remove(patient.id);
+        _scheduleEpinephrineReminder(patient.id);
+      }
     } catch (error) {
       _showApiError(error);
     }
@@ -636,11 +664,129 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
   }
 
   Future<Map<String, dynamic>?> _showMedicationDialog(String title) {
+    final initialDosage = title == 'Epinephrine'
+        ? _formatDosage(_epinephrineLastDoses[_selectedPatientId] ?? 1)
+        : '1';
     return showDialog<Map<String, dynamic>>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => MedicationDosageDialog(medicationName: title),
+      builder: (_) => MedicationDosageDialog(
+        medicationName: title,
+        initialDosage: initialDosage,
+      ),
     );
+  }
+
+  void _scheduleEpinephrineReminder(String patientId) {
+    if (_epinephrineReminderStoppedPatients.contains(patientId) ||
+        _completedEmergencyPatients.contains(patientId)) {
+      return;
+    }
+    _epinephrineSecondsRemaining[patientId] = 3 * 60;
+    _epinephrineTicker ??= Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _updateEpinephrineCountdowns(),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _stopEpinephrineReminder(String patientId) {
+    _epinephrineReminderStoppedPatients.add(patientId);
+    _epinephrineSecondsRemaining.remove(patientId);
+    if (_epinephrineSecondsRemaining.isEmpty) {
+      _epinephrineTicker?.cancel();
+      _epinephrineTicker = null;
+    }
+  }
+
+  void _updateEpinephrineCountdowns() {
+    if (!mounted) return;
+    for (final patientId in _epinephrineSecondsRemaining.keys.toList()) {
+      final remaining = _epinephrineSecondsRemaining[patientId]!;
+      if (remaining > 0) {
+        _epinephrineSecondsRemaining[patientId] = remaining - 1;
+      }
+    }
+    setState(() {});
+    if (_activeEpinephrineReminderPatientId != null) return;
+    final duePatients = _epinephrineSecondsRemaining.entries
+        .where((entry) => entry.value <= 0)
+        .map((entry) => entry.key)
+        .toList();
+    if (duePatients.isNotEmpty) {
+      final duePatientId = duePatients.contains(_selectedPatientId)
+          ? _selectedPatientId
+          : duePatients.first;
+      unawaited(_showEpinephrineReminder(duePatientId));
+    }
+  }
+
+  Future<void> _showEpinephrineReminder(String patientId) async {
+    if (_activeEpinephrineReminderPatientId != null ||
+        !_epinephrineSecondsRemaining.containsKey(patientId)) {
+      return;
+    }
+    _activeEpinephrineReminderPatientId = patientId;
+    _epinephrineSecondsRemaining.remove(patientId);
+    try {
+      final result = await showDialog<Map<String, dynamic>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => EpinephrineReminderDialog(
+          nextDoseCount: (_epinephrineDoseCounts[patientId] ?? 0) + 1,
+          lastDose: _epinephrineLastDoses[patientId] ?? 1,
+          onReminderSound: widget.epinephrineReminderSound,
+        ),
+      );
+      if (!mounted) return;
+      final dosage = (result?['dosage'] as num?)?.toDouble();
+      if (dosage == null) {
+        _stopEpinephrineReminder(patientId);
+        setState(() {});
+        return;
+      }
+      if (!await _recordEpinephrineReminderDose(patientId, dosage)) {
+        _scheduleEpinephrineReminder(patientId);
+      }
+    } finally {
+      _activeEpinephrineReminderPatientId = null;
+    }
+  }
+
+  Future<bool> _recordEpinephrineReminderDose(
+    String patientId,
+    double dosage,
+  ) async {
+    final emergencyLogId = _emergencyLogIds[patientId];
+    if (emergencyLogId == null) {
+      _showApiError(const ApiException('請先開始急救，再記錄 Epinephrine 給藥'));
+      return false;
+    }
+    try {
+      await _apiService.addIntervention(emergencyLogId, {
+        'timestamp': DateTime.now().toIso8601String(),
+        'logTemplate': '藥物: Epinephrine',
+        'dosage': dosage,
+      });
+      await _refreshCompleteRecord(patientId, emergencyLogId);
+      if (mounted) _scheduleEpinephrineReminder(patientId);
+      return true;
+    } catch (error) {
+      _showApiError(error);
+      return false;
+    }
+  }
+
+  String _formatDosage(double dosage) => dosage == dosage.roundToDouble()
+      ? dosage.toInt().toString()
+      : dosage.toString();
+
+  String? _selectedEpinephrineCountdown() {
+    final seconds = _epinephrineSecondsRemaining[_selectedPatientId];
+    if (seconds == null) return null;
+    final minutesText = (seconds ~/ 60).toString().padLeft(2, '0');
+    final secondsText = (seconds % 60).toString().padLeft(2, '0');
+    return '$minutesText:$secondsText';
   }
 
   Future<Map<String, dynamic>?> _showAssessmentDialog({
@@ -657,6 +803,23 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
   ) async {
     final complete = await _apiService.findCompleteRecord(emergencyLogId);
     final entries = await _apiService.findInterventions(emergencyLogId);
+    final epinephrineEntries =
+        entries
+            .where(
+              (entry) =>
+                  entry['logTemplate']?.toString() == '藥物: Epinephrine' &&
+                  entry['dosage'] is num,
+            )
+            .toList()
+          ..sort((left, right) {
+            final leftTime =
+                DateTime.tryParse(left['timestamp']?.toString() ?? '') ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            final rightTime =
+                DateTime.tryParse(right['timestamp']?.toString() ?? '') ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            return rightTime.compareTo(leftTime);
+          });
     final remoteRecords = <EmergencyRecord>[];
     final emergencyLog = complete['emergencyLog'];
     if (emergencyLog is Map) {
@@ -725,7 +888,16 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
     final merged = [...remoteRecords, ...localSystemRecords]
       ..sort((left, right) => right.timestamp.compareTo(left.timestamp));
     if (mounted) {
-      setState(() => _records[patientId] = merged);
+      setState(() {
+        _records[patientId] = merged;
+        _epinephrineDoseCounts[patientId] = epinephrineEntries.length;
+        if (epinephrineEntries.isEmpty) {
+          _epinephrineLastDoses.remove(patientId);
+        } else {
+          _epinephrineLastDoses[patientId] =
+              (epinephrineEntries.first['dosage'] as num).toDouble();
+        }
+      });
     }
   }
 
@@ -793,6 +965,7 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
               patientName: _selectedPatient.displayName,
               recordCount: selectedRecords.length,
               latestRecordTitle: latestRecordTitle,
+              epinephrineCountdown: _selectedEpinephrineCountdown(),
               onRecordAction: _addRecord,
               onStartEmergency: _beginEmergency,
             ),
@@ -828,6 +1001,7 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
               patientName: _selectedPatient.displayName,
               recordCount: selectedRecords.length,
               latestRecordTitle: latestRecordTitle,
+              epinephrineCountdown: _selectedEpinephrineCountdown(),
               onRecordAction: _addRecord,
               onStartEmergency: _beginEmergency,
             ),
@@ -862,6 +1036,7 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
             patientName: _selectedPatient.displayName,
             recordCount: selectedRecords.length,
             latestRecordTitle: latestRecordTitle,
+            epinephrineCountdown: _selectedEpinephrineCountdown(),
             onRecordAction: _addRecord,
             onStartEmergency: _beginEmergency,
           ),

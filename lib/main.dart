@@ -10,10 +10,16 @@ void main() {
 }
 
 class EmerMedApp extends StatelessWidget {
-  const EmerMedApp({super.key, this.apiService, this.barcodeScanner});
+  const EmerMedApp({
+    super.key,
+    this.apiService,
+    this.barcodeScanner,
+    this.epinephrineReminderSound,
+  });
 
   final ApiService? apiService;
   final BarcodeScannerCallback? barcodeScanner;
+  final Future<void> Function()? epinephrineReminderSound;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +41,7 @@ class EmerMedApp extends StatelessWidget {
       home: EmergencyDashboardScreen(
         apiService: apiService,
         barcodeScanner: barcodeScanner,
+        epinephrineReminderSound: epinephrineReminderSound,
       ),
     );
   }

@@ -12,6 +12,7 @@ class EmergencyActionPanel extends StatefulWidget {
     required this.patientName,
     required this.recordCount,
     required this.latestRecordTitle,
+    this.epinephrineCountdown,
     required this.onRecordAction,
     required this.onStartEmergency,
   });
@@ -21,6 +22,7 @@ class EmergencyActionPanel extends StatefulWidget {
   final String patientName;
   final int recordCount;
   final String latestRecordTitle;
+  final String? epinephrineCountdown;
   final void Function(String title, String category) onRecordAction;
   final Future<bool> Function() onStartEmergency;
   static const _teal = Color(0xFF176B72);
@@ -122,6 +124,19 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
                 columns: 4,
                 category: '藥物',
                 onAction: widget.onRecordAction,
+                header: widget.epinephrineCountdown == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Epinephrine 倒數 ${widget.epinephrineCountdown}',
+                          key: const ValueKey('epinephrine-countdown'),
+                          style: const TextStyle(
+                            color: Color(0xFF176B72),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),
@@ -430,67 +445,75 @@ class _ActionGrid extends StatelessWidget {
     required this.columns,
     required this.category,
     required this.onAction,
+    this.header,
   });
 
   final List<String> actions;
   final int columns;
   final String category;
   final void Function(String title, String category) onAction;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final actualColumns = constraints.maxWidth < 390 ? 2 : columns;
-        const spacing = 9.0;
-        final tileWidth =
-            (constraints.maxWidth - spacing * (actualColumns - 1)) /
-            actualColumns;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?header,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final actualColumns = constraints.maxWidth < 390 ? 2 : columns;
+            const spacing = 9.0;
+            final tileWidth =
+                (constraints.maxWidth - spacing * (actualColumns - 1)) /
+                actualColumns;
 
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final action in actions)
-              SizedBox(
-                key: ValueKey<String>('action-$category-$action'),
-                width: tileWidth,
-                height: 58,
-                child: Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(11),
-                  child: InkWell(
-                    onTap: () => onAction(action, category),
-                    borderRadius: BorderRadius.circular(11),
-                    child: Container(
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final action in actions)
+                  SizedBox(
+                    key: ValueKey<String>('action-$category-$action'),
+                    width: tileWidth,
+                    height: 58,
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(11),
+                      child: InkWell(
+                        onTap: () => onAction(action, category),
                         borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: const Color(0xFFE2E7E9)),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x080D262B),
-                            blurRadius: 7,
-                            offset: Offset(0, 2),
+                        child: Container(
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: const Color(0xFFE2E7E9)),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x080D262B),
+                                blurRadius: 7,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      child: Text(
-                        action,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          child: Text(
+                            action,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-          ],
-        );
-      },
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }

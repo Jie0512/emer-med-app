@@ -10,7 +10,10 @@ import 'package:emer_med_app/models/emergency_patient.dart';
 import 'package:emer_med_app/services/api_service.dart';
 import 'package:emer_med_app/widgets/emergency/patient_time_panel.dart';
 
-Future<List<http.Request>> pumpApp(WidgetTester tester) async {
+Future<List<http.Request>> pumpApp(
+  WidgetTester tester, {
+  Future<void> Function()? epinephrineReminderSound,
+}) async {
   var nextPatientId = 1;
   var nextEmergencyLogId = 1;
   var nextInterventionId = 1;
@@ -63,6 +66,7 @@ Future<List<http.Request>> pumpApp(WidgetTester tester) async {
     EmerMedApp(
       apiService: api,
       barcodeScanner: (_) async => 'TEST-$nextPatientId',
+      epinephrineReminderSound: epinephrineReminderSound,
     ),
   );
   return requests;
@@ -392,6 +396,150 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
     await tester.pumpAndSettle();
     expect(find.text('劑量：1.5 amp'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stopping Epinephrine reminders disables future countdowns', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var reminderSoundCount = 0;
+    final requests = await pumpApp(
+      tester,
+      epinephrineReminderSound: () async {
+        reminderSoundCount++;
+      },
+    );
+    await addTestPatient(tester, 'Epinephrine 提醒測試病人');
+    await startEmergency(tester);
+
+    final medicationButton = find.byKey(
+      const ValueKey('action-藥物-Epinephrine'),
+    );
+    await tester.ensureVisible(medicationButton);
+    await tester.tap(medicationButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('medication-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('epinephrine-countdown')), findsOneWidget);
+    await tester.pump(const Duration(minutes: 3));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('epinephrine-reminder-dialog')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('第 2 次'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('epinephrine-reminder-dosage')),
+          )
+          .controller!
+          .text,
+      '1',
+    );
+    expect(reminderSoundCount, greaterThan(0));
+    final initialReminderSoundCount = reminderSoundCount;
+    await tester.pump(const Duration(seconds: 5));
+    expect(reminderSoundCount, greaterThan(initialReminderSoundCount));
+
+    await tester.tap(find.byKey(const ValueKey('epinephrine-reminder-stop')));
+    await tester.pumpAndSettle();
+    final stoppedReminderSoundCount = reminderSoundCount;
+    await tester.pump(const Duration(seconds: 5));
+    expect(reminderSoundCount, stoppedReminderSoundCount);
+    await tester.pump(const Duration(minutes: 3));
+    expect(
+      find.byKey(const ValueKey('epinephrine-reminder-dialog')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('epinephrine-countdown')), findsNothing);
+    expect(
+      requests.where(
+        (request) =>
+            request.method == 'POST' && request.url.path.endsWith('/log-i'),
+      ),
+      hasLength(1),
+    );
+
+    await tester.ensureVisible(medicationButton);
+    await tester.tap(medicationButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('medication-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('epinephrine-countdown')), findsOneWidget);
+
+    await tester.pump(const Duration(minutes: 3));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('epinephrine-reminder-dialog')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('第 3 次'), findsOneWidget);
+    expect(
+      requests.where(
+        (request) =>
+            request.method == 'POST' && request.url.path.endsWith('/log-i'),
+      ),
+      hasLength(2),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ending emergency stops Epinephrine countdown', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, 'Epinephrine 結束流程測試病人');
+    await startEmergency(tester);
+
+    final medicationButton = find.byKey(
+      const ValueKey('action-藥物-Epinephrine'),
+    );
+    await tester.ensureVisible(medicationButton);
+    await tester.tap(medicationButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('medication-confirm')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 3));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('epinephrine-reminder-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('epinephrine-reminder-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('epinephrine-countdown')), findsOneWidget);
+
+    final outcomeButton = find.text('恢復循環');
+    await tester.ensureVisible(outcomeButton);
+    await tester.tap(outcomeButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('epinephrine-countdown')), findsNothing);
+
+    await tester.pump(const Duration(minutes: 3));
+    expect(
+      find.byKey(const ValueKey('epinephrine-reminder-dialog')),
+      findsNothing,
+    );
+    expect(
+      requests.where(
+        (request) =>
+            request.method == 'POST' && request.url.path.endsWith('/log-i'),
+      ),
+      hasLength(2),
+    );
     expect(tester.takeException(), isNull);
   });
 
