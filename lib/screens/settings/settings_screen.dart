@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../models/emergency_action_config.dart';
+import '../../widgets/emergency/custom_medication_action_dialog.dart';
+import '../../widgets/emergency/custom_treatment_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -27,6 +29,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _addAction(_ActionGroup group) async {
+    if (group == _ActionGroup.treatment) {
+      await _addTreatmentAction();
+      return;
+    }
+    if (group == _ActionGroup.medication) {
+      await _addMedicationAction();
+      return;
+    }
+
     var enteredName = '';
     final name = await showDialog<String>(
       context: context,
@@ -74,10 +85,110 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  Future<void> _addTreatmentAction() async {
+    final action = await showDialog<TreatmentAction>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const CustomTreatmentDialog(),
+    );
+    if (action == null || !mounted) return;
+    if (_config.treatmentActions.any(
+      (existing) => existing.name.toLowerCase() == action.name.toLowerCase(),
+    )) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('「${action.name}」已存在')));
+      return;
+    }
+    setState(() {
+      _config = _config.copyWith(
+        treatmentActions: [..._config.treatmentActions, action],
+      );
+    });
+  }
+
+  Future<void> _addMedicationAction() async {
+    final action = await showDialog<MedicationAction>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const CustomMedicationActionDialog(),
+    );
+    if (action == null || !mounted) return;
+    if (_config.medicationActions.any(
+      (existing) => existing.name.toLowerCase() == action.name.toLowerCase(),
+    )) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('「${action.name}」已存在')));
+      return;
+    }
+    setState(() {
+      _config = _config.copyWith(
+        medicationActions: [..._config.medicationActions, action],
+      );
+    });
+  }
+
+  Future<void> _deleteTreatmentAction(String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('刪除自訂處置'),
+        content: Text('確定刪除「$name」嗎？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('確定刪除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _config = _config.copyWith(
+        treatmentActions: _config.treatmentActions
+            .where((action) => action.name != name)
+            .toList(),
+      );
+    });
+  }
+
+  Future<void> _deleteMedicationAction(String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('刪除自訂藥物'),
+        content: Text('確定刪除「$name」嗎？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('確定刪除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _config = _config.copyWith(
+        medicationActions: _config.medicationActions
+            .where((action) => action.name != name)
+            .toList(),
+      );
+    });
+  }
+
   List<String> _itemsFor(_ActionGroup group) {
     return switch (group) {
-      _ActionGroup.treatment => _config.treatments,
-      _ActionGroup.medication => _config.medications,
+      _ActionGroup.treatment =>
+        _config.sortedTreatmentActions.map((action) => action.name).toList(),
+      _ActionGroup.medication =>
+        _config.sortedMedicationActions.map((action) => action.name).toList(),
       _ActionGroup.outcome => _config.outcomes,
     };
   }
@@ -102,7 +213,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final item = items.removeAt(oldIndex);
     items.insert(math.min(newIndex, items.length), item);
-    setState(() => _setItems(group, items));
+    setState(() {
+      if (group == _ActionGroup.treatment) {
+        final actionsByName = {
+          for (final action in _config.treatmentActions) action.name: action,
+        };
+        _config = _config.copyWith(
+          treatmentActions: [
+            for (final entry in items.indexed)
+              actionsByName[entry.$2]!.copyWith(priority: entry.$1),
+          ],
+        );
+      } else if (group == _ActionGroup.medication) {
+        final actionsByName = {
+          for (final action in _config.medicationActions) action.name: action,
+        };
+        _config = _config.copyWith(
+          medicationActions: [
+            for (final entry in items.indexed)
+              actionsByName[entry.$2]!.copyWith(priority: entry.$1),
+          ],
+        );
+      } else {
+        _setItems(group, items);
+      }
+    });
   }
 
   void _saveAndReturn() {
@@ -110,8 +245,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   bool get _hasUnsavedChanges =>
-      !listEquals(_config.treatments, widget.initialConfig.treatments) ||
-      !listEquals(_config.medications, widget.initialConfig.medications) ||
+      !listEquals(
+        _config.treatmentActions,
+        widget.initialConfig.treatmentActions,
+      ) ||
+      !listEquals(
+        _config.medicationActions,
+        widget.initialConfig.medicationActions,
+      ) ||
       !listEquals(_config.outcomes, widget.initialConfig.outcomes);
 
   Future<void> _returnHome() async {
@@ -209,28 +350,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         children: [
           Expanded(
-            flex: 2,
+            flex: 3,
             child: _PreviewGroup(
+              key: const ValueKey('settings-preview-treatment'),
               group: _ActionGroup.treatment,
               title: '處置',
-              items: _config.treatments,
+              items: _config.sortedTreatmentActions
+                  .map((action) => action.name)
+                  .toList(),
+              textColors: {
+                for (final action in _config.treatmentActions)
+                  action.name: action.textColor,
+              },
+              backgroundColors: {
+                for (final action in _config.treatmentActions)
+                  action.name: action.backgroundColor,
+              },
+              deletableItems: _config.treatmentActions
+                  .where(
+                    (action) => !EmergencyActionConfig.defaultTreatments
+                        .contains(action.name),
+                  )
+                  .map((action) => action.name)
+                  .toSet(),
+              onDelete: _deleteTreatmentAction,
               onReorder: (oldIndex, newIndex) =>
                   _reorder(_ActionGroup.treatment, oldIndex, newIndex),
             ),
           ),
           Expanded(
-            flex: 5,
+            flex: 3,
             child: _PreviewGroup(
+              key: const ValueKey('settings-preview-medication'),
               group: _ActionGroup.medication,
               title: '藥物',
-              items: _config.medications,
+              items: _config.sortedMedicationActions
+                  .map((action) => action.name)
+                  .toList(),
+              textColors: {
+                for (final action in _config.medicationActions)
+                  action.name: action.textColor,
+              },
+              backgroundColors: {
+                for (final action in _config.medicationActions)
+                  action.name: action.backgroundColor,
+              },
               onReorder: (oldIndex, newIndex) =>
                   _reorder(_ActionGroup.medication, oldIndex, newIndex),
+              deletableItems: _config.medicationActions
+                  .where(
+                    (action) => !EmergencyActionConfig.defaultMedications
+                        .contains(action.name),
+                  )
+                  .map((action) => action.name)
+                  .toSet(),
+              onDelete: _deleteMedicationAction,
             ),
           ),
           Expanded(
             flex: 2,
             child: _PreviewGroup(
+              key: const ValueKey('settings-preview-outcome'),
               group: _ActionGroup.outcome,
               title: '急救結果',
               items: _config.outcomes,
@@ -372,16 +552,25 @@ class _AddActionButton extends StatelessWidget {
 
 class _PreviewGroup extends StatelessWidget {
   const _PreviewGroup({
+    super.key,
     required this.group,
     required this.title,
     required this.items,
     required this.onReorder,
+    this.textColors = const {},
+    this.backgroundColors = const {},
+    this.deletableItems = const {},
+    this.onDelete,
   });
 
   final _ActionGroup group;
   final String title;
   final List<String> items;
   final void Function(int oldIndex, int newIndex) onReorder;
+  final Map<String, int> textColors;
+  final Map<String, int> backgroundColors;
+  final Set<String> deletableItems;
+  final ValueChanged<String>? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -460,6 +649,16 @@ class _PreviewGroup extends StatelessWidget {
                             index: index,
                             label: items[index],
                             onReorder: onReorder,
+                            textColor:
+                                textColors[items[index]] ??
+                                emergencyActionDefaultTextColor,
+                            backgroundColor:
+                                backgroundColors[items[index]] ??
+                                emergencyActionDefaultBackgroundColor,
+                            canDelete: deletableItems.contains(items[index]),
+                            onDelete: onDelete == null
+                                ? null
+                                : () => onDelete!(items[index]),
                           ),
                         ),
                     ],
@@ -487,12 +686,20 @@ class _DraggablePreviewItem extends StatelessWidget {
     required this.index,
     required this.label,
     required this.onReorder,
+    required this.textColor,
+    required this.backgroundColor,
+    required this.canDelete,
+    this.onDelete,
   });
 
   final _ActionGroup group;
   final int index;
   final String label;
   final void Function(int oldIndex, int newIndex) onReorder;
+  final int textColor;
+  final int backgroundColor;
+  final bool canDelete;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -507,16 +714,50 @@ class _DraggablePreviewItem extends StatelessWidget {
             child: SizedBox(
               width: 150,
               height: 60,
-              child: _PreviewButton(label: label, highlighted: true),
+              child: _PreviewButton(
+                label: label,
+                highlighted: true,
+                textColor: textColor,
+                backgroundColor: backgroundColor,
+              ),
             ),
           ),
           childWhenDragging: Opacity(
             opacity: 0.3,
-            child: _PreviewButton(label: label),
+            child: _PreviewButton(
+              label: label,
+              textColor: textColor,
+              backgroundColor: backgroundColor,
+            ),
           ),
-          child: _PreviewButton(
-            label: label,
-            highlighted: candidates.isNotEmpty,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _PreviewButton(
+                  label: label,
+                  highlighted: candidates.isNotEmpty,
+                  textColor: textColor,
+                  backgroundColor: backgroundColor,
+                ),
+              ),
+              if (canDelete)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: IconButton(
+                    key: ValueKey('delete-${group.name}-$label'),
+                    tooltip: '刪除$label',
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.close, size: 16),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 28,
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       },
@@ -525,10 +766,17 @@ class _DraggablePreviewItem extends StatelessWidget {
 }
 
 class _PreviewButton extends StatelessWidget {
-  const _PreviewButton({required this.label, this.highlighted = false});
+  const _PreviewButton({
+    required this.label,
+    this.highlighted = false,
+    this.textColor = 0xFF000000,
+    this.backgroundColor = 0xFFFFFFFF,
+  });
 
   final String label;
   final bool highlighted;
+  final int textColor;
+  final int backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -536,7 +784,7 @@ class _PreviewButton extends StatelessWidget {
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFE7F2F1) : Colors.white,
+        color: highlighted ? const Color(0xFFE7F2F1) : Color(backgroundColor),
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
           color: highlighted
@@ -556,7 +804,11 @@ class _PreviewButton extends StatelessWidget {
         textAlign: TextAlign.center,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          color: Color(textColor),
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

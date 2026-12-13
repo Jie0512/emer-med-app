@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/emergency_nurse.dart';
 import '../../models/emergency_patient.dart';
 
-enum _PatientAction { add, edit, delete }
+enum _PatientAction { add, scanBarcode, edit, delete }
 
 enum _NurseAction { scan, edit }
 
@@ -16,6 +16,7 @@ class PatientTimePanel extends StatefulWidget {
     required this.selectedPatientId,
     required this.onPatientSelected,
     required this.onAddPatient,
+    required this.onScanPatientBarcode,
     required this.onEditPatient,
     required this.onDeletePatient,
     required this.nurse,
@@ -29,6 +30,7 @@ class PatientTimePanel extends StatefulWidget {
   final String selectedPatientId;
   final ValueChanged<String> onPatientSelected;
   final VoidCallback onAddPatient;
+  final ValueChanged<EmergencyPatient> onScanPatientBarcode;
   final ValueChanged<EmergencyPatient> onEditPatient;
   final ValueChanged<EmergencyPatient> onDeletePatient;
   final EmergencyNurse? nurse;
@@ -146,6 +148,11 @@ class _PatientTimePanelState extends State<PatientTimePanel> {
                       case _PatientAction.add:
                         widget.onAddPatient();
                         break;
+                      case _PatientAction.scanBarcode:
+                        if (selectedPatient != null) {
+                          widget.onScanPatientBarcode(selectedPatient);
+                        }
+                        break;
                       case _PatientAction.edit:
                         if (selectedPatient != null) {
                           widget.onEditPatient(selectedPatient);
@@ -160,6 +167,10 @@ class _PatientTimePanelState extends State<PatientTimePanel> {
                   },
                   itemBuilder: (context) => [
                     if (selectedPatient != null) ...[
+                      const PopupMenuItem(
+                        value: _PatientAction.scanBarcode,
+                        child: Text('掃描選取病人條碼'),
+                      ),
                       const PopupMenuItem(
                         value: _PatientAction.edit,
                         child: Text('編輯選取病人'),
@@ -236,9 +247,11 @@ class _PatientTimePanelState extends State<PatientTimePanel> {
               children: [
                 for (final patient in patients) ...[
                   _PatientTile(
+                    key: ValueKey('patient-tile-${patient.displayName}'),
                     name: patient.displayName,
                     selected: patient.id == selectedPatientId,
                     onTap: () => widget.onPatientSelected(patient.id),
+                    onScanBarcode: () => widget.onScanPatientBarcode(patient),
                     onEdit: () => widget.onEditPatient(patient),
                     onDelete: () => widget.onDeletePatient(patient),
                   ),
@@ -303,9 +316,11 @@ class _PatientTimePanelState extends State<PatientTimePanel> {
 
 class _PatientTile extends StatelessWidget {
   const _PatientTile({
+    super.key,
     required this.name,
     required this.selected,
     required this.onTap,
+    required this.onScanBarcode,
     required this.onEdit,
     required this.onDelete,
   });
@@ -313,6 +328,7 @@ class _PatientTile extends StatelessWidget {
   final String name;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onScanBarcode;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -343,6 +359,9 @@ class _PatientTile extends StatelessWidget {
             switch (action) {
               case _PatientAction.add:
                 break;
+              case _PatientAction.scanBarcode:
+                onScanBarcode();
+                break;
               case _PatientAction.edit:
                 onEdit();
                 break;
@@ -352,6 +371,10 @@ class _PatientTile extends StatelessWidget {
             }
           },
           itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: _PatientAction.scanBarcode,
+              child: Text('掃描病人條碼'),
+            ),
             PopupMenuItem(value: _PatientAction.edit, child: Text('編輯')),
             PopupMenuItem(value: _PatientAction.delete, child: Text('刪除')),
           ],

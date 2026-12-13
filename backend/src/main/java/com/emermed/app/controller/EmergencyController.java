@@ -11,6 +11,7 @@ import com.emermed.app.entity.LogI;
 import com.emermed.app.entity.LogO;
 import com.emermed.app.service.EmergencyService;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -71,6 +72,21 @@ public class EmergencyController {
     @GetMapping("/{emergencyLogId}/log-i")
     public List<LogI> findLogEntries(@PathVariable Integer emergencyLogId) {
         return emergencyService.findLogEntries(emergencyLogId);
+    }
+
+    @DeleteMapping("/{emergencyLogId}/log-i/{logEntryId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteLogEntry(
+            @PathVariable Integer emergencyLogId,
+            @PathVariable Integer logEntryId
+    ) {
+        emergencyService.deleteLogEntry(emergencyLogId, logEntryId);
+    }
+
+    @DeleteMapping("/{emergencyLogId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteEmergencyLog(@PathVariable Integer emergencyLogId) {
+        emergencyService.deleteEmergencyLog(emergencyLogId);
     }
 
     @PutMapping("/{emergencyLogId}/end")

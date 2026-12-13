@@ -156,6 +156,88 @@ void main() {
     expect(jsonDecode(request.body), {'name': null, 'barcode': 'P-14'});
   });
 
+  test(
+    'patient barcode may be attached after the patient is created',
+    () async {
+      late http.Request request;
+      final api = ApiService(
+        client: MockClient((incoming) async {
+          request = incoming;
+          return _jsonResponse({'id': 15, 'name': '病人1', 'barcode': null}, 201);
+        }),
+      );
+      addTearDown(api.close);
+
+      final patient = await api.createPatient(
+        const EmergencyPatient(id: '', name: '病人1', barcode: null),
+      );
+
+      expect(patient.barcode, isNull);
+      expect(patient.displayName, '病人1');
+      expect(jsonDecode(request.body), {'name': '病人1', 'barcode': null});
+    },
+  );
+
+  test('API service lists emergency episodes for a patient', () async {
+    late http.Request request;
+    final api = ApiService(
+      client: MockClient((incoming) async {
+        request = incoming;
+        return _jsonResponse([
+          {
+            'id': 42,
+            'startTime': '2026-01-01T10:00:00',
+            'endTime': '2026-01-01T10:30:00',
+            'outcome': '恢復循環',
+            'isStop': 1,
+          },
+          {
+            'id': 43,
+            'startTime': '2026-02-01T10:00:00',
+            'endTime': null,
+            'outcome': null,
+            'isStop': 0,
+          },
+        ]);
+      }),
+    );
+    addTearDown(api.close);
+
+    final episodes = await api.findEmergencyLogs(13);
+
+    expect(request.method, 'GET');
+    expect(request.url.path, '/api/patients/13/emergency-logs');
+    expect(episodes.map((episode) => episode.id), [42, 43]);
+    expect(episodes.first.outcome, '恢復循環');
+    expect(episodes.first.isActive, isFalse);
+    expect(episodes.last.isActive, isTrue);
+  });
+
+  test(
+    'API service deletes one intervention or an entire emergency log',
+    () async {
+      final requests = <http.Request>[];
+      final api = ApiService(
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response('', 204);
+        }),
+      );
+      addTearDown(api.close);
+
+      await api.deleteIntervention(42, 9);
+      await api.deleteEmergencyLog(42);
+
+      expect(
+        requests.map((request) => '${request.method} ${request.url.path}'),
+        [
+          'DELETE /api/emergency-logs/42/log-i/9',
+          'DELETE /api/emergency-logs/42',
+        ],
+      );
+    },
+  );
+
   test('API errors are surfaced with the server message', () async {
     final api = ApiService(
       client: MockClient(

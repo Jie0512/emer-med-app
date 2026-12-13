@@ -1,23 +1,29 @@
 import 'dart:convert';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:emer_med_app/main.dart';
 import 'package:emer_med_app/models/emergency_patient.dart';
 import 'package:emer_med_app/services/api_service.dart';
+import 'package:emer_med_app/widgets/emergency/emergency_history_panel.dart';
 import 'package:emer_med_app/widgets/emergency/patient_time_panel.dart';
 
 Future<List<http.Request>> pumpApp(
   WidgetTester tester, {
   Future<void> Function()? epinephrineReminderSound,
+  bool clearPreferences = true,
 }) async {
+  if (clearPreferences) SharedPreferences.setMockInitialValues({});
   var nextPatientId = 1;
   var nextEmergencyLogId = 1;
   var nextInterventionId = 1;
   final requests = <http.Request>[];
+  final emergencyLogs = <int, Map<String, dynamic>>{};
   final interventions = <int, List<Map<String, dynamic>>>{};
   final api = ApiService(
     client: MockClient((request) async {
@@ -31,7 +37,36 @@ Future<List<http.Request>> pumpApp(
         return _jsonResponse({'id': nextPatientId++, ...patient}, 201);
       }
       if (request.method == 'POST' && path == '/api/emergency-logs') {
-        return _jsonResponse({'id': nextEmergencyLogId++}, 201);
+        final emergencyLogId = nextEmergencyLogId++;
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        emergencyLogs[emergencyLogId] = {
+          'id': emergencyLogId,
+          'patientId': body['patientId'],
+          'startTime': body['startTime'],
+          'endTime': null,
+          'outcome': null,
+          'isStop': 0,
+        };
+        return _jsonResponse({'id': emergencyLogId}, 201);
+      }
+      if (request.method == 'GET') {
+        final segments = path.split('/');
+        if (segments.length == 5 &&
+            segments[1] == 'api' &&
+            segments[2] == 'patients' &&
+            segments[4] == 'emergency-logs') {
+          final patientId = int.parse(segments[3]);
+          final records =
+              emergencyLogs.values
+                  .where((log) => log['patientId'] == patientId)
+                  .map((log) => Map<String, dynamic>.from(log))
+                  .toList()
+                ..sort(
+                  (left, right) =>
+                      (left['id'] as int).compareTo(right['id'] as int),
+                );
+          return _jsonResponse(records);
+        }
       }
       if (request.method == 'POST' && path.endsWith('/log-i')) {
         final emergencyLogId = int.parse(path.split('/')[3]);
@@ -43,14 +78,38 @@ Future<List<http.Request>> pumpApp(
         return _jsonResponse(savedIntervention, 201);
       }
       if (request.method == 'GET' && path.endsWith('/complete')) {
-        return _jsonResponse({'emergencyLog': null});
+        final emergencyLogId = int.parse(path.split('/')[3]);
+        return _jsonResponse({'emergencyLog': emergencyLogs[emergencyLogId]});
       }
       if (request.method == 'GET' && path.endsWith('/log-i')) {
         final emergencyLogId = int.parse(path.split('/')[3]);
         return _jsonResponse(interventions[emergencyLogId] ?? []);
       }
       if (request.method == 'DELETE') {
+        final pathSegments = path.split('/');
+        if (pathSegments.length == 6 && pathSegments[4] == 'log-i') {
+          final emergencyLogId = int.parse(pathSegments[3]);
+          final interventionId = int.parse(pathSegments[5]);
+          interventions[emergencyLogId]?.removeWhere(
+            (intervention) => intervention['id'] == interventionId,
+          );
+        } else if (pathSegments.length == 4 &&
+            pathSegments[2] == 'emergency-logs') {
+          final emergencyLogId = int.parse(pathSegments[3]);
+          interventions.remove(emergencyLogId);
+          emergencyLogs.remove(emergencyLogId);
+        }
         return http.Response('', 204);
+      }
+      if (request.method == 'PUT' && path.endsWith('/end')) {
+        final emergencyLogId = int.parse(path.split('/')[3]);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        emergencyLogs[emergencyLogId]?.addAll({
+          'endTime': body['endTime'],
+          'outcome': body['outcome'],
+          'isStop': body['isStop'],
+        });
+        return _jsonResponse(emergencyLogs[emergencyLogId] ?? {});
       }
       if (request.method == 'PUT' && path.startsWith('/api/patients/')) {
         final patient = jsonDecode(request.body) as Map<String, dynamic>;
@@ -81,6 +140,15 @@ http.Response _jsonResponse(Object body, [int statusCode = 200]) {
 }
 
 Future<void> addTestPatient(WidgetTester tester, String name) async {
+  final existingTiles = find
+      .byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key as ValueKey<String>).value.startsWith('patient-tile-'),
+      )
+      .evaluate()
+      .length;
+  final defaultName = '病人${existingTiles + 1}';
   final addPatientTooltip = find.byTooltip('新增病人');
   if (addPatientTooltip.evaluate().isNotEmpty) {
     await tester.tap(addPatientTooltip);
@@ -92,8 +160,24 @@ Future<void> addTestPatient(WidgetTester tester, String name) async {
     await tester.tap(find.text('新增病人'));
   }
   await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField), name);
-  await tester.tap(find.widgetWithText(FilledButton, '新增'));
+  expect(find.text(defaultName), findsWidgets);
+
+  final patientTile = find.byKey(ValueKey('patient-tile-$defaultName'));
+  if (patientTile.evaluate().isNotEmpty) {
+    await tester.ensureVisible(patientTile);
+    await tester.tap(
+      find.descendant(of: patientTile, matching: find.byIcon(Icons.more_vert)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('編輯'));
+  } else {
+    await tester.tap(find.byTooltip('管理病人'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('編輯選取病人'));
+  }
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextFormField).first, name);
+  await tester.tap(find.widgetWithText(FilledButton, '儲存'));
   await tester.pumpAndSettle();
   tester
       .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
@@ -102,7 +186,7 @@ Future<void> addTestPatient(WidgetTester tester, String name) async {
 }
 
 Future<void> startEmergency(WidgetTester tester) async {
-  await tester.tap(find.text('急救開始情形'));
+  await tester.tap(find.text('急救開始情形').first);
   await tester.pumpAndSettle();
   expect(
     find.byKey(const ValueKey('emergency-start-dialog-title')),
@@ -118,6 +202,27 @@ Future<void> openSettings(WidgetTester tester) async {
   await tester.ensureVisible(settingsButton);
   await tester.tap(settingsButton);
   await tester.pumpAndSettle();
+}
+
+Future<void> addCustomTreatment(
+  WidgetTester tester, {
+  required String name,
+  required String template,
+}) async {
+  await tester.tap(find.text('新增處置項目'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const ValueKey('treatment-name')), name);
+  await tester.enterText(
+    find.byKey(const ValueKey('treatment-template')),
+    template,
+  );
+  tester.testTextInput.hide();
+  await tester.pumpAndSettle();
+  final saveButton = find.byKey(const ValueKey('treatment-save'));
+  await tester.ensureVisible(saveButton);
+  await tester.tap(saveButton);
+  await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('custom-treatment-dialog')), findsNothing);
 }
 
 void main() {
@@ -141,6 +246,7 @@ void main() {
               selectedPatientId: 'patient-1',
               onPatientSelected: (_) {},
               onAddPatient: () {},
+              onScanPatientBarcode: (_) {},
               onEditPatient: (_) {},
               onDeletePatient: (_) {},
               nurse: null,
@@ -329,6 +435,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('新病人 急救紀錄'), findsOneWidget);
     expect(find.text('尚無急救紀錄'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('patients start numbered and can be named and scanned later', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    final addPatientButton = find.text('新增病人');
+    await tester.tap(addPatientButton);
+    await tester.pumpAndSettle();
+    expect(find.text('病人1'), findsOneWidget);
+
+    await tester.ensureVisible(addPatientButton);
+    await tester.tap(addPatientButton);
+    await tester.pumpAndSettle();
+    expect(find.text('病人2'), findsOneWidget);
+
+    final createdPatients = requests
+        .where(
+          (request) =>
+              request.method == 'POST' && request.url.path == '/api/patients',
+        )
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .toList();
+    expect(createdPatients, [
+      {'name': '病人1', 'barcode': null},
+      {'name': '病人2', 'barcode': null},
+    ]);
+
+    final firstPatientTile = find.byKey(const ValueKey('patient-tile-病人1'));
+    await tester.ensureVisible(firstPatientTile);
+    await tester.tap(
+      find.descendant(
+        of: firstPatientTile,
+        matching: find.byIcon(Icons.more_vert),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('掃描病人條碼'));
+    await tester.pumpAndSettle();
+
+    final barcodeUpdate = requests
+        .where(
+          (request) =>
+              request.method == 'PUT' && request.url.path == '/api/patients/1',
+        )
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .first;
+    expect(barcodeUpdate, {'name': '病人1', 'barcode': 'TEST-3'});
+
+    await tester.tap(
+      find.descendant(
+        of: firstPatientTile,
+        matching: find.byIcon(Icons.more_vert),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('編輯'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('edit-patient-name-1')),
+      '王小明',
+    );
+    await tester.tap(find.byKey(const ValueKey('edit-patient-save-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('王小明'), findsOneWidget);
+
+    final nameUpdate = requests
+        .where(
+          (request) =>
+              request.method == 'PUT' && request.url.path == '/api/patients/1',
+        )
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .last;
+    expect(nameUpdate, {'name': '王小明', 'barcode': 'TEST-3'});
     expect(tester.takeException(), isNull);
   });
 
@@ -1015,7 +1201,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('scanning a known patient barcode selects the existing patient', (
+  testWidgets('scanning an assigned barcode selects its existing patient', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -1034,7 +1220,8 @@ void main() {
             ]);
           }
           return _jsonResponse([
-            {'id': 1, 'name': '目前病人', 'barcode': 'P-1'},
+            {'id': 1, 'name': '病人1', 'barcode': null},
+            {'id': 2, 'name': '既有病人', 'barcode': 'P-2'},
           ]);
         }
         return _jsonResponse({});
@@ -1045,7 +1232,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('新增病人'));
+    final patientTile = find.byKey(const ValueKey('patient-tile-病人1'));
+    await tester.tap(
+      find.descendant(of: patientTile, matching: find.byIcon(Icons.more_vert)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('掃描病人條碼'));
     await tester.pumpAndSettle();
 
     expect(find.text('既有病人'), findsWidgets);
@@ -1240,11 +1432,7 @@ void main() {
     await addTestPatient(tester, '測試病人');
 
     await openSettings(tester);
-    await tester.tap(find.text('新增處置項目'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '測試處置');
-    await tester.tap(find.widgetWithText(FilledButton, '新增'));
-    await tester.pumpAndSettle();
+    await addCustomTreatment(tester, name: '測試處置', template: '測試處置紀錄');
 
     expect(find.text('測試處置'), findsOneWidget);
 
@@ -1252,6 +1440,337 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('測試處置'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settings splits treatment and medication previews evenly', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpApp(tester);
+    await addTestPatient(tester, '版面測試病人');
+    await openSettings(tester);
+
+    final treatmentHeight = tester
+        .getSize(find.byKey(const ValueKey('settings-preview-treatment')))
+        .height;
+    final medicationHeight = tester
+        .getSize(find.byKey(const ValueKey('settings-preview-medication')))
+        .height;
+
+    expect((treatmentHeight - medicationHeight).abs(), lessThan(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('custom treatment inserts prompts, records values and persists', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '自訂處置測試病人');
+    await openSettings(tester);
+    await tester.tap(find.text('新增處置項目'));
+    await tester.pumpAndSettle();
+
+    final saveButton = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('treatment-save')),
+    );
+    expect(saveButton.onPressed, isNull);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('treatment-name')),
+      '甦醒球給氧',
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('treatment-save')))
+          .onPressed,
+      isNull,
+    );
+    const rawTemplate = '使用甦醒球給氧，每分鐘約次，氧氣流量L/min';
+    await tester.enterText(
+      find.byKey(const ValueKey('treatment-template')),
+      rawTemplate,
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('treatment-template')))
+          .decoration!
+          .hintText,
+      isNull,
+    );
+    final templateField = tester.widget<TextField>(
+      find.byKey(const ValueKey('treatment-template')),
+    );
+    templateField.controller!.value = TextEditingValue(
+      text: rawTemplate,
+      selection: TextSelection.collapsed(offset: rawTemplate.indexOf('次')),
+    );
+    await tester.tap(find.byKey(const ValueKey('treatment-insert-prompt')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('treatment-prompt-text')),
+      '頻率',
+    );
+    await tester.tap(find.byKey(const ValueKey('treatment-prompt-insert')));
+    await tester.pumpAndSettle();
+
+    final insertedFrequency = '使用甦醒球給氧，每分鐘約{頻率}次，氧氣流量L/min';
+    templateField.controller!.value = TextEditingValue(
+      text: insertedFrequency,
+      selection: TextSelection.collapsed(
+        offset: insertedFrequency.indexOf('L/min'),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('treatment-insert-prompt')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('treatment-prompt-text')),
+      '流量',
+    );
+    await tester.tap(find.byKey(const ValueKey('treatment-prompt-insert')));
+    await tester.pumpAndSettle();
+
+    final completedTemplate = '使用甦醒球給氧，每分鐘約{頻率}次，氧氣流量{流量}L/min';
+    expect(templateField.controller!.text, completedTemplate);
+    await tester.enterText(
+      find.byKey(const ValueKey('treatment-priority')),
+      '10',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('treatment-selected-color-背景顏色')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('treatment-color-ffffcdd2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('treatment-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('新增藥物項目'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('medication-action-name')),
+      '自訂藥物',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('medication-action-unit')),
+          )
+          .controller!
+          .text,
+      'amp',
+    );
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('medication-action-countdown-enabled')),
+          )
+          .value,
+      isTrue,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('medication-action-countdown-time')),
+        matching: find.text('00:03:00'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('medication-action-countdown-time')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('設定計時器時間'), findsOneWidget);
+    final durationPicker = tester.widget<CupertinoTimerPicker>(
+      find.byKey(const ValueKey('medication-countdown-duration-picker')),
+    );
+    durationPicker.onTimerDurationChanged(const Duration(minutes: 4));
+    await tester.tap(
+      find.byKey(const ValueKey('medication-countdown-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('medication-action-countdown-time')),
+        matching: find.text('00:04:00'),
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('medication-action-unit')),
+      'mL',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('medication-selected-color-背景顏色')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('medication-color-ffffe0b2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('medication-action-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '確定更新'));
+    await tester.pumpAndSettle();
+
+    final preferences = await SharedPreferences.getInstance();
+    final savedActions = jsonDecode(
+      preferences.getString('treatment_actions_v1')!,
+    ) as List<dynamic>;
+    final savedAction = savedActions.cast<Map<String, dynamic>>().singleWhere(
+      (action) => action['name'] == '甦醒球給氧',
+    );
+    expect(savedAction['recordTemplate'], completedTemplate);
+    expect(savedAction['priority'], 10);
+    expect(savedAction.containsKey('requiresTime'), isFalse);
+    expect(savedAction['textColor'], 0xFF263238);
+    expect(savedAction['backgroundColor'], 0xFFFFCDD2);
+    final savedMedications = jsonDecode(
+      preferences.getString('medication_actions_v1')!,
+    ) as List<dynamic>;
+    final savedMedication = savedMedications
+        .cast<Map<String, dynamic>>()
+        .singleWhere((action) => action['name'] == '自訂藥物');
+    expect(savedMedication['unit'], 'mL');
+    expect(savedMedication['countdownEnabled'], isTrue);
+    expect(savedMedication['countdownSeconds'], 240);
+    expect(savedMedication['backgroundColor'], 0xFFFFE0B2);
+
+    await startEmergency(tester);
+    final actionButton = find.byKey(const ValueKey('action-急救措施-甦醒球給氧'));
+    await tester.ensureVisible(actionButton);
+    expect(
+      tester.getTopLeft(actionButton).dx,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('action-急救措施-心外按壓'))).dx,
+      ),
+    );
+    final actionCard = find
+        .descendant(of: actionButton, matching: find.byType(Material))
+        .first;
+    expect(tester.widget<Material>(actionCard).color, const Color(0xFFFFCDD2));
+    final medicationButton = find.byKey(const ValueKey('action-藥物-自訂藥物'));
+    await tester.ensureVisible(medicationButton);
+    final medicationCard = find
+        .descendant(of: medicationButton, matching: find.byType(Material))
+        .first;
+    expect(
+      tester.widget<Material>(medicationCard).color,
+      const Color(0xFFFFE0B2),
+    );
+    await tester.ensureVisible(actionButton);
+    await tester.tap(actionButton);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('template-value-0')))
+          .decoration!
+          .hintText,
+      isNull,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('template-value-0')),
+      '12',
+    );
+    await tester.enterText(find.byKey(const ValueKey('template-value-1')), '5');
+    await tester.tap(find.byKey(const ValueKey('template-value-confirm')));
+    await tester.pumpAndSettle();
+
+    final intervention = requests.singleWhere(
+      (request) =>
+          request.method == 'POST' && request.url.path.endsWith('/log-i'),
+    );
+    final interventionBody =
+        jsonDecode(intervention.body) as Map<String, dynamic>;
+    expect(
+      interventionBody['logTemplate'],
+      '急救措施: 甦醒球給氧（使用甦醒球給氧，每分鐘約12次，氧氣流量5L/min）',
+    );
+    expect(interventionBody['timestamp'], isNotNull);
+
+    await tester.ensureVisible(medicationButton);
+    await tester.tap(medicationButton);
+    await tester.pumpAndSettle();
+    expect(find.text('mL'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('medication-confirm')));
+    await tester.pumpAndSettle();
+    final customMedicationRequest = requests.singleWhere(
+      (request) =>
+          request.method == 'POST' &&
+          request.url.path.endsWith('/log-i') &&
+          request.body.contains('自訂藥物'),
+    );
+    final customMedicationBody =
+        jsonDecode(customMedicationRequest.body) as Map<String, dynamic>;
+    expect(customMedicationBody['logTemplate'], '藥物: 自訂藥物（單位：mL）');
+    expect(customMedicationBody['dosage'], 1);
+    expect(find.textContaining('自訂藥物 倒數'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('自訂藥物 給藥提醒'), findsOneWidget);
+    expect(find.text('1 mL'), findsOneWidget);
+    await tester.tap(
+      find.byKey(ValueKey('medication-${'自訂藥物'.hashCode}-reminder-stop')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('自訂藥物 給藥提醒'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await pumpApp(tester, clearPreferences: false);
+    await tester.pumpAndSettle();
+    await addTestPatient(tester, '重啟後測試病人');
+    expect(find.byKey(const ValueKey('action-急救措施-甦醒球給氧')), findsOneWidget);
+    expect(find.byKey(const ValueKey('action-藥物-自訂藥物')), findsOneWidget);
+    await openSettings(tester);
+    final deleteTreatmentButton = find.byKey(
+      const ValueKey('delete-treatment-甦醒球給氧'),
+    );
+    await tester.ensureVisible(deleteTreatmentButton);
+    await tester.tap(deleteTreatmentButton);
+    await tester.pumpAndSettle();
+    expect(find.text('刪除自訂處置'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(deleteTreatmentButton, findsOneWidget);
+    await tester.tap(deleteTreatmentButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '確定刪除'));
+    await tester.pumpAndSettle();
+
+    final deleteMedicationButton = find.byKey(
+      const ValueKey('delete-medication-自訂藥物'),
+    );
+    await tester.ensureVisible(deleteMedicationButton);
+    await tester.tap(deleteMedicationButton);
+    await tester.pumpAndSettle();
+    expect(find.text('刪除自訂藥物'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(deleteMedicationButton, findsOneWidget);
+    await tester.tap(deleteMedicationButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '確定刪除'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, '確定更新'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('action-急救措施-甦醒球給氧')), findsNothing);
+    expect(find.byKey(const ValueKey('action-藥物-自訂藥物')), findsNothing);
+    final remainingTreatments = jsonDecode(
+      preferences.getString('treatment_actions_v1')!,
+    ) as List<dynamic>;
+    expect(
+      remainingTreatments.cast<Map<String, dynamic>>().any(
+        (action) => action['name'] == '甦醒球給氧',
+      ),
+      isFalse,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1271,11 +1790,7 @@ void main() {
       tester.element(find.byKey(const ValueKey('settings-return-home'))),
     ).hideCurrentSnackBar();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('新增處置項目'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '未更新處置');
-    await tester.tap(find.widgetWithText(FilledButton, '新增'));
-    await tester.pumpAndSettle();
+    await addCustomTreatment(tester, name: '未更新處置', template: '未更新處置紀錄');
 
     await tester.tap(find.byKey(const ValueKey('settings-return-home')));
     await tester.pumpAndSettle();
@@ -1307,11 +1822,7 @@ void main() {
       tester.element(find.byKey(const ValueKey('settings-return-home'))),
     ).hideCurrentSnackBar();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('新增處置項目'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '保留處置');
-    await tester.tap(find.widgetWithText(FilledButton, '新增'));
-    await tester.pumpAndSettle();
+    await addCustomTreatment(tester, name: '保留處置', template: '保留處置紀錄');
 
     await tester.tap(find.byKey(const ValueKey('settings-return-home')));
     await tester.pumpAndSettle();
@@ -1403,4 +1914,114 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('deleting one and all records syncs with the backend', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '急救紀錄刪除測試病人');
+    await startEmergency(tester);
+
+    final medicationButton = find.byKey(
+      const ValueKey('action-藥物-Epinephrine'),
+    );
+    await tester.ensureVisible(medicationButton);
+    await tester.tap(medicationButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('medication-confirm')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+    await tester.pumpAndSettle();
+    final intervention = find.byKey(const ValueKey('emergency-record-1'));
+    await tester.drag(intervention, const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('確定刪除紀錄？'), findsOneWidget);
+    await tester.tap(find.text('確定刪除'));
+    await tester.pumpAndSettle();
+    expect(
+      requests.any(
+        (request) =>
+            request.method == 'DELETE' &&
+            request.url.path == '/api/emergency-logs/1/log-i/1',
+      ),
+      isTrue,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('delete-all-emergency-records')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('確定刪除全部急救紀錄？'), findsOneWidget);
+    await tester.tap(find.text('確定刪除'));
+    await tester.pumpAndSettle();
+    expect(
+      requests.any(
+        (request) =>
+            request.method == 'DELETE' &&
+            request.url.path == '/api/emergency-logs/1',
+      ),
+      isTrue,
+    );
+    expect(find.text('尚無急救紀錄'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'patient can choose a past emergency episode by number and time',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final requests = await pumpApp(tester);
+      await addTestPatient(tester, '多次急救測試病人');
+      await startEmergency(tester);
+
+      final medicationButton = find.byKey(
+        const ValueKey('action-藥物-Epinephrine'),
+      );
+      await tester.ensureVisible(medicationButton);
+      await tester.tap(medicationButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('medication-confirm')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('恢復循環'));
+      await tester.tap(find.text('恢復循環'));
+      await tester.pumpAndSettle();
+      expect(
+        requests.any(
+          (request) =>
+              request.method == 'PUT' &&
+              request.url.path == '/api/emergency-logs/1/end',
+        ),
+        isTrue,
+      );
+
+      await startEmergency(tester);
+      await tester.tap(find.byKey(const ValueKey('history-drawer-toggle')));
+      await tester.pumpAndSettle();
+      final panel = find.byType(EmergencyHistoryPanel);
+      final dropdown = find.byKey(const ValueKey('emergency-episode-dropdown'));
+      expect(tester.widget<DropdownButton<int>>(dropdown).value, 2);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      final firstEpisode = find.textContaining('第 1 次 ·');
+      expect(firstEpisode, findsOneWidget);
+      await tester.tap(firstEpisode);
+      await tester.pumpAndSettle();
+      expect(tester.widget<DropdownButton<int>>(dropdown).value, 1);
+      expect(
+        find.descendant(of: panel, matching: find.text('Epinephrine')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

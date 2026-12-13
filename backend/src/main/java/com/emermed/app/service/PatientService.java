@@ -1,5 +1,7 @@
 package com.emermed.app.service;
 
+import com.emermed.app.dto.EmergencyLogSummary;
+import com.emermed.app.entity.EmergencyLog;
 import com.emermed.app.entity.Patient;
 import com.emermed.app.repository.EmergencyLogRepository;
 import com.emermed.app.repository.PatientRepository;
@@ -46,11 +48,25 @@ public class PatientService {
         return patientRepository.findByBarcodeContaining(barcode.trim());
     }
 
+    @Transactional(readOnly = true)
+    public List<EmergencyLogSummary> findEmergencyLogs(Integer patientId) {
+        if (!patientRepository.existsById(patientId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Patient not found: " + patientId
+            );
+        }
+        return emergencyLogRepository.findByPatient_IdOrderByIdAsc(patientId)
+                .stream()
+                .map(this::toSummary)
+                .toList();
+    }
+
     @Transactional
     public Patient create(Patient patient) {
         validate(patient);
-        String barcode = patient.getBarcode().trim();
-        if (patientRepository.existsByBarcode(barcode)) {
+        String barcode = normalizeBarcode(patient.getBarcode());
+        if (barcode != null && patientRepository.existsByBarcode(barcode)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Patient barcode already exists");
         }
         patient.setId(null);
@@ -67,8 +83,8 @@ public class PatientService {
                         HttpStatus.NOT_FOUND,
                         "Patient not found: " + id
                 ));
-        String barcode = patient.getBarcode().trim();
-        if (patientRepository.existsByBarcodeAndIdNot(barcode, id)) {
+        String barcode = normalizeBarcode(patient.getBarcode());
+        if (barcode != null && patientRepository.existsByBarcodeAndIdNot(barcode, id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Patient barcode already exists");
         }
         existing.setName(normalizeName(patient.getName()));
@@ -96,18 +112,29 @@ public class PatientService {
         if (patient == null) {
             throw new IllegalArgumentException("Patient request is required");
         }
-        if (patient.getBarcode() == null || patient.getBarcode().isBlank()) {
-            throw new IllegalArgumentException("Patient barcode is required");
-        }
         if (patient.getName() != null && patient.getName().trim().length() > 255) {
             throw new IllegalArgumentException("Patient name must be at most 255 characters");
         }
-        if (patient.getBarcode().trim().length() > 255) {
+        if (patient.getBarcode() != null && patient.getBarcode().trim().length() > 255) {
             throw new IllegalArgumentException("Patient barcode must be at most 255 characters");
         }
     }
 
+    private String normalizeBarcode(String barcode) {
+        return barcode == null || barcode.isBlank() ? null : barcode.trim();
+    }
+
     private String normalizeName(String name) {
         return name == null || name.isBlank() ? null : name.trim();
+    }
+
+    private EmergencyLogSummary toSummary(EmergencyLog emergencyLog) {
+        return new EmergencyLogSummary(
+                emergencyLog.getId(),
+                emergencyLog.getStartTime(),
+                emergencyLog.getEndTime(),
+                emergencyLog.getOutcome(),
+                emergencyLog.getIsStop()
+        );
     }
 }

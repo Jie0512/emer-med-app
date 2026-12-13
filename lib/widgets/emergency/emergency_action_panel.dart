@@ -13,6 +13,7 @@ class EmergencyActionPanel extends StatefulWidget {
     required this.recordCount,
     required this.latestRecordTitle,
     this.epinephrineCountdown,
+    this.medicationCountdowns = const [],
     required this.onRecordAction,
     required this.onStartEmergency,
   });
@@ -23,6 +24,7 @@ class EmergencyActionPanel extends StatefulWidget {
   final int recordCount;
   final String latestRecordTitle;
   final String? epinephrineCountdown;
+  final List<String> medicationCountdowns;
   final void Function(String title, String category) onRecordAction;
   final Future<bool> Function() onStartEmergency;
   static const _teal = Color(0xFF176B72);
@@ -103,10 +105,20 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
               title: '處置',
               subtitle: '常用急救措施',
               child: _ActionGrid(
-                actions: config.treatments,
+                actions: config.sortedTreatmentActions
+                    .map((action) => action.name)
+                    .toList(),
                 columns: 4,
                 category: '急救措施',
                 onAction: widget.onRecordAction,
+                textColors: {
+                  for (final action in config.treatmentActions)
+                    action.name: action.textColor,
+                },
+                backgroundColors: {
+                  for (final action in config.treatmentActions)
+                    action.name: action.backgroundColor,
+                },
               ),
             ),
           ),
@@ -118,23 +130,49 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
               subtitle: '常用急救藥物',
               child: _ActionGrid(
                 actions: [
-                  ...config.medications.where((action) => action != '其他'),
+                  ...config.sortedMedicationActions
+                      .map((action) => action.name)
+                      .where((action) => action != '其他'),
                   '其他',
                 ],
                 columns: 4,
                 category: '藥物',
                 onAction: widget.onRecordAction,
-                header: widget.epinephrineCountdown == null
+                textColors: {
+                  for (final action in config.medicationActions)
+                    action.name: action.textColor,
+                },
+                backgroundColors: {
+                  for (final action in config.medicationActions)
+                    action.name: action.backgroundColor,
+                },
+                header:
+                    widget.epinephrineCountdown == null &&
+                        widget.medicationCountdowns.isEmpty
                     ? null
                     : Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'Epinephrine 倒數 ${widget.epinephrineCountdown}',
-                          key: const ValueKey('epinephrine-countdown'),
-                          style: const TextStyle(
-                            color: Color(0xFF176B72),
-                            fontWeight: FontWeight.w700,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.epinephrineCountdown != null)
+                              Text(
+                                'Epinephrine 倒數 ${widget.epinephrineCountdown}',
+                                key: const ValueKey('epinephrine-countdown'),
+                                style: const TextStyle(
+                                  color: Color(0xFF176B72),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            for (final countdown in widget.medicationCountdowns)
+                              Text(
+                                countdown,
+                                style: const TextStyle(
+                                  color: Color(0xFF176B72),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
               ),
@@ -446,6 +484,8 @@ class _ActionGrid extends StatelessWidget {
     required this.category,
     required this.onAction,
     this.header,
+    this.textColors = const {},
+    this.backgroundColors = const {},
   });
 
   final List<String> actions;
@@ -453,6 +493,8 @@ class _ActionGrid extends StatelessWidget {
   final String category;
   final void Function(String title, String category) onAction;
   final Widget? header;
+  final Map<String, int> textColors;
+  final Map<String, int> backgroundColors;
 
   @override
   Widget build(BuildContext context) {
@@ -473,41 +515,56 @@ class _ActionGrid extends StatelessWidget {
               runSpacing: spacing,
               children: [
                 for (final action in actions)
-                  SizedBox(
-                    key: ValueKey<String>('action-$category-$action'),
-                    width: tileWidth,
-                    height: 58,
-                    child: Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(11),
-                      child: InkWell(
-                        onTap: () => onAction(action, category),
-                        borderRadius: BorderRadius.circular(11),
-                        child: Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          decoration: BoxDecoration(
+                  Builder(
+                    builder: (context) {
+                      final background = Color(
+                        backgroundColors[action] ?? 0xFFFFFFFF,
+                      );
+                      final foreground = Color(
+                        textColors[action] ?? 0xFF263238,
+                      );
+                      return SizedBox(
+                        key: ValueKey<String>('action-$category-$action'),
+                        width: tileWidth,
+                        height: 58,
+                        child: Material(
+                          color: background,
+                          borderRadius: BorderRadius.circular(11),
+                          child: InkWell(
+                            onTap: () => onAction(action, category),
                             borderRadius: BorderRadius.circular(11),
-                            border: Border.all(color: const Color(0xFFE2E7E9)),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x080D262B),
-                                blurRadius: 7,
-                                offset: Offset(0, 2),
+                            child: Container(
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
                               ),
-                            ],
-                          ),
-                          child: Text(
-                            action,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(11),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E7E9),
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x080D262B),
+                                    blurRadius: 7,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                action,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: foreground,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
               ],
             );

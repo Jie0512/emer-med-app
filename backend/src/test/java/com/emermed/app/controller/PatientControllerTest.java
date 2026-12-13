@@ -1,5 +1,6 @@
 package com.emermed.app.controller;
 
+import com.emermed.app.dto.EmergencyLogSummary;
 import com.emermed.app.entity.Patient;
 import com.emermed.app.exception.ApiExceptionHandler;
 import com.emermed.app.service.PatientService;
@@ -20,6 +21,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -81,5 +83,21 @@ class PatientControllerTest {
                 .andExpect(jsonPath("$.message").value(
                         "Cannot delete a patient with emergency records"
                 ));
+    }
+
+    @Test
+    void findEmergencyLogsReturnsPatientEpisodesInOrder() throws Exception {
+        when(patientService.findEmergencyLogs(7)).thenReturn(java.util.List.of(
+                new EmergencyLogSummary(10, "2026-01-01T10:00:00", null, null, 1),
+                new EmergencyLogSummary(15, "2026-02-01T10:00:00", null, null, 1)
+        ));
+
+        mockMvc.perform(get("/api/patients/7/emergency-logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(10))
+                .andExpect(jsonPath("$[0].startTime").value("2026-01-01T10:00:00"))
+                .andExpect(jsonPath("$[1].id").value(15));
+
+        verify(patientService).findEmergencyLogs(7);
     }
 }

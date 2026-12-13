@@ -8,11 +8,21 @@ class EmergencyHistoryPanel extends StatelessWidget {
     required this.patientName,
     required this.records,
     this.compact = false,
+    this.episodes = const [],
+    this.selectedEpisodeId,
+    this.onEpisodeSelected,
+    this.onDeleteRecord,
+    this.onDeleteAll,
   });
 
   final String patientName;
   final List<EmergencyRecord> records;
   final bool compact;
+  final List<EmergencyEpisode> episodes;
+  final int? selectedEpisodeId;
+  final ValueChanged<int>? onEpisodeSelected;
+  final Future<bool> Function(EmergencyRecord record)? onDeleteRecord;
+  final Future<bool> Function()? onDeleteAll;
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +46,20 @@ class EmergencyHistoryPanel extends StatelessWidget {
                 _ExportBadge(icon: Icons.table_view, label: 'Excel'),
                 const SizedBox(width: 8),
                 _ExportBadge(icon: Icons.description_outlined, label: 'IOE 文本'),
+                if ((episodes.isNotEmpty || count > 0) && onDeleteAll != null)
+                  IconButton(
+                    key: const ValueKey('delete-all-emergency-records'),
+                    tooltip: '刪除全部急救紀錄',
+                    onPressed: () => _confirmDeleteAll(context),
+                    color: const Color(0xFFD64B45),
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                  ),
               ],
             ),
+            if (episodes.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              _buildEpisodeSelector(),
+            ],
             const SizedBox(height: 6),
             Expanded(
               child: records.isEmpty
@@ -53,53 +75,58 @@ class EmergencyHistoryPanel extends StatelessWidget {
                           const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final record = records[index];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 58,
-                                child: Text(
-                                  _formatTime(record.timestamp),
-                                  style: const TextStyle(
-                                    color: Color(0xFF176B72),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
+                        return _withDeleteSwipe(
+                          context,
+                          record,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 58,
+                                  child: Text(
+                                    _formatTime(record.timestamp),
+                                    style: const TextStyle(
+                                      color: Color(0xFF176B72),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      record.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    if (record.dosage != null)
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
                                       Text(
-                                        '劑量：${_formatDosage(record.dosage!)} ${record.dosageUnit}',
+                                        record.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          color: Color(0xFF85939A),
-                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
-                                  ],
+                                      if (record.dosage != null)
+                                        Text(
+                                          '劑量：${_formatDosage(record.dosage!)} ${record.dosageUnit}',
+                                          style: const TextStyle(
+                                            color: Color(0xFF85939A),
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                record.category,
-                                style: const TextStyle(
-                                  color: Color(0xFF85939A),
-                                  fontSize: 11,
+                                const SizedBox(width: 8),
+                                Text(
+                                  record.category,
+                                  style: const TextStyle(
+                                    color: Color(0xFF85939A),
+                                    fontSize: 11,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -141,8 +168,20 @@ class EmergencyHistoryPanel extends StatelessWidget {
                   ),
                 ),
               ),
+              if ((episodes.isNotEmpty || count > 0) && onDeleteAll != null)
+                IconButton(
+                  key: const ValueKey('delete-all-emergency-records'),
+                  tooltip: '刪除全部急救紀錄',
+                  onPressed: () => _confirmDeleteAll(context),
+                  color: const Color(0xFFD64B45),
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                ),
             ],
           ),
+          if (episodes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildEpisodeSelector(),
+          ],
           const SizedBox(height: 4),
           const Text(
             '處置項目與發生時間',
@@ -163,13 +202,17 @@ class EmergencyHistoryPanel extends StatelessWidget {
                         const SizedBox(height: 14),
                     itemBuilder: (context, index) {
                       final record = records[index];
-                      return _HistoryEvent(
-                        time: _formatTime(record.timestamp),
-                        title: record.title,
-                        category: record.category,
-                        dosage: record.dosage,
-                        dosageUnit: record.dosageUnit,
-                        isLatest: index == 0,
+                      return _withDeleteSwipe(
+                        context,
+                        record,
+                        _HistoryEvent(
+                          time: _formatTime(record.timestamp),
+                          title: record.title,
+                          category: record.category,
+                          dosage: record.dosage,
+                          dosageUnit: record.dosageUnit,
+                          isLatest: index == 0,
+                        ),
                       );
                     },
                   ),
@@ -196,6 +239,153 @@ class EmergencyHistoryPanel extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _withDeleteSwipe(
+    BuildContext context,
+    EmergencyRecord record,
+    Widget child,
+  ) {
+    if (record.serverId == null || onDeleteRecord == null) return child;
+    return ClipRect(
+      child: Dismissible(
+        key: ValueKey('emergency-record-${record.serverId}'),
+        direction: DismissDirection.endToStart,
+        background: Align(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            width: 140,
+            child: Container(
+              alignment: Alignment.center,
+              color: const Color(0xFFD64B45),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.delete_outline, color: Colors.white),
+                  SizedBox(width: 6),
+                  Text(
+                    '刪除',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        confirmDismiss: (_) => _confirmDeleteRecord(context, record),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildEpisodeSelector() {
+    return InputDecorator(
+      decoration: const InputDecoration(
+        labelText: '急救次數',
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        border: OutlineInputBorder(),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          key: const ValueKey('emergency-episode-dropdown'),
+          value: selectedEpisodeId,
+          isExpanded: true,
+          hint: const Text('選擇急救紀錄'),
+          items: [
+            for (var index = 0; index < episodes.length; index++)
+              DropdownMenuItem(
+                value: episodes[index].id,
+                child: Text(
+                  '第 ${index + 1} 次 · ${_formatEpisodeTime(episodes[index].startTime)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: onEpisodeSelected == null
+              ? null
+              : (episodeId) {
+                  if (episodeId != null) onEpisodeSelected!(episodeId);
+                },
+        ),
+      ),
+    );
+  }
+
+  String _formatEpisodeTime(DateTime? time) {
+    if (time == null) return '時間未記錄';
+    final localTime = time.toLocal();
+    return '${localTime.year}/${localTime.month.toString().padLeft(2, '0')}/'
+        '${localTime.day.toString().padLeft(2, '0')} '
+        '${localTime.hour.toString().padLeft(2, '0')}:'
+        '${localTime.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<bool> _confirmDeleteRecord(
+    BuildContext context,
+    EmergencyRecord record,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('確定刪除紀錄？'),
+        content: Text('確定要刪除「${record.title}」嗎？此操作無法復原。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD64B45),
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('確定刪除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || onDeleteRecord == null || !context.mounted) {
+      return false;
+    }
+    return onDeleteRecord!(record);
+  }
+
+  Future<void> _confirmDeleteAll(BuildContext context) async {
+    final selectedIndex = episodes.indexWhere(
+      (episode) => episode.id == selectedEpisodeId,
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('確定刪除全部急救紀錄？'),
+        content: Text(
+          selectedIndex < 0
+              ? '將刪除目前這次急救的所有紀錄及相關評估資料，此操作無法復原。'
+              : '將刪除第 ${selectedIndex + 1} 次急救的所有紀錄及相關評估資料，此操作無法復原。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD64B45),
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('確定刪除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && onDeleteAll != null && context.mounted) {
+      await onDeleteAll!();
+    }
   }
 
   static String _formatTime(DateTime time) =>

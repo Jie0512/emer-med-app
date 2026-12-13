@@ -119,6 +119,24 @@ public class EmergencyService {
     }
 
     @Transactional
+    public void deleteLogEntry(Integer emergencyLogId, Integer logEntryId) {
+        requireEmergencyLog(emergencyLogId);
+        LogI logEntry = logIRepository.findByIdAndEmergencyLog_Id(
+                        logEntryId,
+                        emergencyLogId
+                )
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Log entry not found: " + logEntryId
+                ));
+        logIRepository.delete(logEntry);
+    }
+
+    @Transactional
+    public void deleteEmergencyLog(Integer emergencyLogId) {
+        emergencyLogRepository.delete(requireEmergencyLog(emergencyLogId));
+    }
+
+    @Transactional
     public EmergencyLog endEmergency(
             Integer emergencyLogId,
             String endTime,

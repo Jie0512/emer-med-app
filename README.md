@@ -10,8 +10,9 @@
 - 急救處置及藥物按鈕：一般版面每排四個，窄螢幕每排兩個。
 - 急救紀錄可由首頁右側箭頭把手側拉開或收合。
 - 設定頁可新增處置、藥物與急救結果項目，並拖曳排序；按「確定更新」後套用到首頁。
+- 自訂處置可設定操作範本、提示欄位、優先順序與按鈕顏色，並可在設定頁刪除；處置及藥物按鈕設定會儲存在本機。
 - REST API 可連接 Spring Boot 與 MySQL。
-- 設定的自訂項目與順序目前只保存在 App 執行期間，重新啟動後會還原預設值。
+- 急救結果的自訂項目及順序目前只保存在 App 執行期間，重新啟動後會還原預設值。
 - 匯出按鈕目前是介面項目，實際匯出流程尚未完成。
 
 ## 1. 安裝必要工具
@@ -87,7 +88,15 @@ cmd /c "mysql -u root -p emergency_db < backend\sql\schema.sql"
 
 也可以使用 MySQL Workbench 開啟 `backend\sql\schema.sql`，選取 `emergency_db` 後執行。
 
-> **重要：** `schema.sql` 會先刪除同名資料表再重建，只能用於新的測試資料庫。不要直接對含有重要資料的資料庫執行。若要升級舊資料庫，請先備份，並依序檢查及手動執行 `database\migrations\V1__consolidate_emergency_logs.sql`、`database\migrations\V2__restrict_patient_deletion.sql`、`database\migrations\V3__allow_pending_patient_names.sql`；執行 V3 前，先處理 `patient` 中重複的條碼。Spring Boot 不會自動建立或修改資料表。
+> **重要：** `schema.sql` 會先刪除同名資料表再重建，只能用於新的測試資料庫。不要直接對含有重要資料的資料庫執行。若要升級舊資料庫，請先備份，並依序檢查及手動執行 `database\migrations\V1__consolidate_emergency_logs.sql`、`database\migrations\V2__restrict_patient_deletion.sql`、`database\migrations\V3__allow_pending_patient_names.sql`、`database\migrations\V4__allow_unassigned_patient_barcode.sql`；執行 V3 前，先處理 `patient` 中重複的條碼。Spring Boot 不會自動建立或修改資料表。
+
+若舊資料庫已完成 V1 至 V3，請先備份，再執行 V4：
+
+```powershell
+cmd /c "mysql -u root -p emergency_db < database\migrations\V4__allow_unassigned_patient_barcode.sql"
+```
+
+完成後重新啟動 Spring Boot 後端，再新增病人。
 
 ## 4. 啟動 Spring Boot 後端
 
@@ -176,7 +185,7 @@ mvn test
 - **後端連接埠被占用：** 預設連接埠為 `8080`；關閉占用該連接埠的程式，或修改 `backend\src\main\resources\application.yml` 中的 `server.port`。
 - **前端顯示 API 錯誤：** 先啟動後端，再確認前端連線網址。API 呼叫失敗時，畫面會提示錯誤，但本機資料不會在連線恢復後自動補送。
 - **無法建立伺服器端急救事件：** 需選取後端病人清單中的病人；畫面內建的範例病人 ID 不是資料庫整數 ID。
-- **設定還原：** 自訂按鈕與排序目前只存在記憶體，關閉或重啟 App 後會回復預設值。
+- **設定還原：** 自訂處置會儲存在本機；藥物與急救結果的自訂按鈕及排序目前只存在記憶體，關閉或重啟 App 後會回復預設值。
 - **資料安全：** 不要將資料庫密碼提交到 Git；正式使用前需完成登入權限、病患資料保護、備份及實際環境驗證。
 
 ## 相關文件

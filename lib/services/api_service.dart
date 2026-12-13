@@ -44,12 +44,25 @@ class ApiService {
         .toList();
   }
 
+  Future<List<EmergencyEpisode>> findEmergencyLogs(int patientId) async {
+    final body = await _request('GET', '/patients/$patientId/emergency-logs');
+    if (body is! List) {
+      throw const ApiException('急救紀錄清單 API 回傳格式錯誤');
+    }
+    return body
+        .map(
+          (item) =>
+              EmergencyEpisode.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList();
+  }
+
   Future<EmergencyPatient?> findPatientByBarcode(String barcode) async {
     final normalizedBarcode = barcode.trim().toLowerCase();
     final matches = (await findPatients(barcode: barcode))
         .where(
           (patient) =>
-              patient.barcode.trim().toLowerCase() == normalizedBarcode,
+              patient.barcode?.trim().toLowerCase() == normalizedBarcode,
         )
         .toList();
     if (matches.length > 1) {
@@ -91,6 +104,20 @@ class ApiService {
 
   Future<void> deletePatient(int patientId) async {
     await _request('DELETE', '/patients/$patientId');
+  }
+
+  Future<void> deleteEmergencyLog(int emergencyLogId) async {
+    await _request('DELETE', '/emergency-logs/$emergencyLogId');
+  }
+
+  Future<void> deleteIntervention(
+    int emergencyLogId,
+    int interventionId,
+  ) async {
+    await _request(
+      'DELETE',
+      '/emergency-logs/$emergencyLogId/log-i/$interventionId',
+    );
   }
 
   Future<EmergencyNurse> registerNurseBarcode(String barcode) async {

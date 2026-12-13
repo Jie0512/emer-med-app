@@ -5,10 +5,12 @@ class MedicationDosageDialog extends StatefulWidget {
     super.key,
     required this.medicationName,
     this.initialDosage = '1',
+    this.unit = 'amp',
   });
 
   final String medicationName;
   final String initialDosage;
+  final String unit;
 
   @override
   State<MedicationDosageDialog> createState() => _MedicationDosageDialogState();
@@ -55,7 +57,9 @@ class _MedicationDosageDialogState extends State<MedicationDosageDialog> {
       setState(() => _error = '請輸入大於 0 的劑量');
       return;
     }
-    Navigator.of(context).pop(<String, dynamic>{'dosage': dosage});
+    Navigator.of(
+      context,
+    ).pop(<String, dynamic>{'dosage': dosage, 'unit': widget.unit});
   }
 
   @override
@@ -115,7 +119,7 @@ class _MedicationDosageDialogState extends State<MedicationDosageDialog> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Text('amp', style: TextStyle(fontSize: 20)),
+                  Text(widget.unit, style: const TextStyle(fontSize: 20)),
                 ],
               ),
               if (_error != null) ...[

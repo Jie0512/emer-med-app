@@ -8,11 +8,19 @@ class EpinephrineReminderDialog extends StatefulWidget {
     super.key,
     required this.nextDoseCount,
     required this.lastDose,
+    this.medicationName = 'Epinephrine',
+    this.unit = 'amp',
+    this.keyPrefix = 'epinephrine',
+    this.enableAlarm = true,
     this.onReminderSound,
   });
 
   final int nextDoseCount;
   final double lastDose;
+  final String medicationName;
+  final String unit;
+  final String keyPrefix;
+  final bool enableAlarm;
   final Future<void> Function()? onReminderSound;
 
   @override
@@ -34,6 +42,7 @@ class _EpinephrineReminderDialogState extends State<EpinephrineReminderDialog> {
     _dosageController = TextEditingController(
       text: _formatDosage(widget.lastDose),
     );
+    if (!widget.enableAlarm) return;
     if (widget.onReminderSound == null) {
       unawaited(_startAlarm());
     } else {
@@ -89,13 +98,15 @@ class _EpinephrineReminderDialogState extends State<EpinephrineReminderDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    key: const ValueKey('epinephrine-reminder-dialog'),
-    title: const Text('Epinephrine 給藥提醒'),
+    key: ValueKey('${widget.keyPrefix}-reminder-dialog'),
+    title: Text('${widget.medicationName} 給藥提醒'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('距上次給藥已達設定間隔，請評估是否給予第 ${widget.nextDoseCount} 次。'),
+        Text(
+          '距上次 ${widget.medicationName} 給藥已達設定間隔，請評估是否給予第 ${widget.nextDoseCount} 次。',
+        ),
         const SizedBox(height: 20),
         const Text('本次給藥劑量'),
         const SizedBox(height: 8),
@@ -103,14 +114,14 @@ class _EpinephrineReminderDialogState extends State<EpinephrineReminderDialog> {
           children: [
             Expanded(
               child: TextField(
-                key: const ValueKey('epinephrine-reminder-dosage'),
+                key: ValueKey('${widget.keyPrefix}-reminder-dosage'),
                 controller: _dosageController,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 onChanged: (_) => setState(() => _error = null),
                 decoration: InputDecoration(
-                  suffixText: 'amp',
+                  suffixText: widget.unit,
                   errorText: _error,
                   border: const OutlineInputBorder(),
                 ),
@@ -124,8 +135,10 @@ class _EpinephrineReminderDialogState extends State<EpinephrineReminderDialog> {
           children: [
             for (final dosage in [0.5, 1.0, 2.0])
               ActionChip(
-                key: ValueKey('epinephrine-dose-${_formatDosage(dosage)}'),
-                label: Text('${_formatDosage(dosage)} amp'),
+                key: ValueKey(
+                  '${widget.keyPrefix}-dose-${_formatDosage(dosage)}',
+                ),
+                label: Text('${_formatDosage(dosage)} ${widget.unit}'),
                 onPressed: () => _setDosage(dosage),
               ),
           ],
@@ -134,12 +147,12 @@ class _EpinephrineReminderDialogState extends State<EpinephrineReminderDialog> {
     ),
     actions: [
       TextButton(
-        key: const ValueKey('epinephrine-reminder-stop'),
+        key: ValueKey('${widget.keyPrefix}-reminder-stop'),
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('停止給藥'),
       ),
       FilledButton(
-        key: const ValueKey('epinephrine-reminder-confirm'),
+        key: ValueKey('${widget.keyPrefix}-reminder-confirm'),
         onPressed: _confirm,
         child: const Text('確認給藥（重新計時）'),
       ),

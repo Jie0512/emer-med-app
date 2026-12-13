@@ -1,5 +1,6 @@
 package com.emermed.app.controller;
 
+import com.emermed.app.dto.EmergencyLogSummary;
 import com.emermed.app.entity.Patient;
 import com.emermed.app.service.PatientService;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,11 @@ public class PatientController {
             @RequestParam(required = false) String barcode
     ) {
         return patientService.search(name, barcode);
+    }
+
+    @GetMapping("/{id}/emergency-logs")
+    public List<EmergencyLogSummary> findEmergencyLogs(@PathVariable Integer id) {
+        return patientService.findEmergencyLogs(id);
     }
 
     @PostMapping

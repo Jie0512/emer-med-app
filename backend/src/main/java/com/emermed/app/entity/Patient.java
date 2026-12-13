@@ -23,7 +23,7 @@ public class Patient {
     @Column(name = "name", length = 255)
     private String name;
 
-    @Column(name = "barcode", nullable = false, unique = true, length = 255)
+    @Column(name = "barcode", unique = true, length = 255)
     private String barcode;
 
     @OneToMany(mappedBy = "patient")
