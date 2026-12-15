@@ -54,6 +54,9 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
   EmergencyNurse? _nurse;
   var _selectedPatientId = '';
   final Map<int, List<EmergencyRecord>> _records = {};
+  final Map<int, Map<String, dynamic>> _initialAssessments = {};
+  final Map<int, Map<String, dynamic>> _outcomeAssessments = {};
+  final Map<int, Map<String, dynamic>> _emergencyLogs = {};
   final Map<String, List<EmergencyEpisode>> _episodes = {};
   final Map<String, List<EmergencyRecord>> _pendingRecords = {};
   final Map<String, int> _selectedEpisodeIds = {};
@@ -1183,6 +1186,8 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
     int emergencyLogId,
   ) async {
     final complete = await _apiService.findCompleteRecord(emergencyLogId);
+    final initialAssessment = complete['initialAssessment'];
+    final outcomeAssessment = complete['outcomeAssessment'];
     final entries = await _apiService.findInterventions(emergencyLogId);
     final epinephrineEntries =
         entries
@@ -1270,6 +1275,28 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
       ..sort((left, right) => right.timestamp.compareTo(left.timestamp));
     if (mounted) {
       setState(() {
+        final emergencyLog = complete['emergencyLog'];
+        if (emergencyLog is Map) {
+          _emergencyLogs[emergencyLogId] = Map<String, dynamic>.from(
+            emergencyLog,
+          );
+        } else {
+          _emergencyLogs.remove(emergencyLogId);
+        }
+        if (initialAssessment is Map) {
+          _initialAssessments[emergencyLogId] = Map<String, dynamic>.from(
+            initialAssessment,
+          );
+        } else {
+          _initialAssessments.remove(emergencyLogId);
+        }
+        if (outcomeAssessment is Map) {
+          _outcomeAssessments[emergencyLogId] = Map<String, dynamic>.from(
+            outcomeAssessment,
+          );
+        } else {
+          _outcomeAssessments.remove(emergencyLogId);
+        }
         _records[emergencyLogId] = merged;
         if (_emergencyLogIds[patientId] == emergencyLogId) {
           _epinephrineDoseCounts[patientId] = epinephrineEntries.length;
@@ -1692,6 +1719,13 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
         ? _pendingRecords[_selectedPatientId] ?? const <EmergencyRecord>[]
         : _records[selectedEpisodeId] ?? const <EmergencyRecord>[];
     final selectedEpisodes = _episodes[_selectedPatientId] ?? const [];
+    EmergencyEpisode? selectedEpisode;
+    for (final episode in selectedEpisodes) {
+      if (episode.id == selectedEpisodeId) {
+        selectedEpisode = episode;
+        break;
+      }
+    }
     final latestRecordTitle = selectedRecords.isEmpty
         ? '尚無紀錄'
         : selectedRecords.first.title;
@@ -1783,6 +1817,16 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
                               child: EmergencyHistoryPanel(
                                 patientName: _selectedPatient.displayName,
                                 records: selectedRecords,
+                                selectedEpisode: selectedEpisode,
+                                initialAssessment: selectedEpisodeId == null
+                                    ? null
+                                    : _initialAssessments[selectedEpisodeId],
+                                outcomeAssessment: selectedEpisodeId == null
+                                    ? null
+                                    : _outcomeAssessments[selectedEpisodeId],
+                                emergencyLog: selectedEpisodeId == null
+                                    ? null
+                                    : _emergencyLogs[selectedEpisodeId],
                                 episodes: selectedEpisodes,
                                 selectedEpisodeId: selectedEpisodeId,
                                 onEpisodeSelected: (episodeId) =>

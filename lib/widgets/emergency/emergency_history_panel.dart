@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/emergency_patient.dart';
+import '../../services/emergency_oie_export.dart';
 
 class EmergencyHistoryPanel extends StatelessWidget {
   const EmergencyHistoryPanel({
     super.key,
     required this.patientName,
     required this.records,
+    this.selectedEpisode,
+    this.initialAssessment,
+    this.outcomeAssessment,
+    this.emergencyLog,
     this.compact = false,
     this.episodes = const [],
     this.selectedEpisodeId,
@@ -17,6 +23,10 @@ class EmergencyHistoryPanel extends StatelessWidget {
 
   final String patientName;
   final List<EmergencyRecord> records;
+  final EmergencyEpisode? selectedEpisode;
+  final Map<String, dynamic>? initialAssessment;
+  final Map<String, dynamic>? outcomeAssessment;
+  final Map<String, dynamic>? emergencyLog;
   final bool compact;
   final List<EmergencyEpisode> episodes;
   final int? selectedEpisodeId;
@@ -45,7 +55,12 @@ class EmergencyHistoryPanel extends StatelessWidget {
                 ),
                 _ExportBadge(icon: Icons.table_view, label: 'Excel'),
                 const SizedBox(width: 8),
-                _ExportBadge(icon: Icons.description_outlined, label: 'IOE 文本'),
+                _ExportBadge(
+                  key: const ValueKey('oie-export-button'),
+                  icon: Icons.description_outlined,
+                  label: '複製 OIE',
+                  onPressed: () => _copyOie(context),
+                ),
                 if ((episodes.isNotEmpty || count > 0) && onDeleteAll != null)
                   IconButton(
                     key: const ValueKey('delete-all-emergency-records'),
@@ -231,10 +246,12 @@ class EmergencyHistoryPanel extends StatelessWidget {
             color: Color(0xFF287B57),
           ),
           const SizedBox(height: 8),
-          const _ExportButton(
+          _ExportButton(
+            key: const ValueKey('oie-export-button'),
             icon: Icons.description_outlined,
-            label: '匯出 IOE 文本',
+            label: '複製 OIE',
             color: Color(0xFF176B72),
+            onPressed: () => _copyOie(context),
           ),
         ],
       ),
@@ -397,6 +414,29 @@ class EmergencyHistoryPanel extends StatelessWidget {
       dosage == dosage.truncateToDouble()
       ? dosage.toStringAsFixed(0)
       : dosage.toString();
+
+  Future<void> _copyOie(BuildContext context) async {
+    final text = EmergencyOieExport.build(
+      episode: selectedEpisode,
+      records: records,
+      initialAssessment: initialAssessment,
+      outcomeAssessment: outcomeAssessment,
+      emergencyLog: emergencyLog,
+    );
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('複製 OIE 紀錄失敗：$error')));
+      return;
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('已複製到剪貼簿')));
+  }
 }
 
 class _HistoryEvent extends StatelessWidget {
@@ -469,61 +509,77 @@ class _HistoryEvent extends StatelessWidget {
 
 class _ExportButton extends StatelessWidget {
   const _ExportButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.color,
+    this.onPressed,
   });
 
   final IconData icon;
   final String label;
   final Color color;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+    return Material(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onPressed,
         borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 9),
-          Text(
-            label,
-            style: TextStyle(color: color, fontWeight: FontWeight.w700),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 9),
+              Text(
+                label,
+                style: TextStyle(color: color, fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              Icon(Icons.arrow_forward, size: 16, color: color),
+            ],
           ),
-          const Spacer(),
-          Icon(Icons.arrow_forward, size: 16, color: color),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _ExportBadge extends StatelessWidget {
-  const _ExportBadge({required this.icon, required this.label});
+  const _ExportBadge({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onPressed,
+  });
 
   final IconData icon;
   final String label;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F5),
+    return Material(
+      color: const Color(0xFFF1F5F5),
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        onTap: onPressed,
         borderRadius: BorderRadius.circular(9),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: const Color(0xFF176B72)),
-          const SizedBox(width: 5),
-          Text(label, style: const TextStyle(fontSize: 11)),
-        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: const Color(0xFF176B72)),
+              const SizedBox(width: 5),
+              Text(label, style: const TextStyle(fontSize: 11)),
+            ],
+          ),
+        ),
       ),
     );
   }

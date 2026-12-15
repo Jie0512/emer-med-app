@@ -1,10 +1,63 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:emer_med_app/models/emergency_patient.dart';
 import 'package:emer_med_app/widgets/emergency/emergency_history_panel.dart';
 
 void main() {
+  testWidgets('OIE export copies the generated text to the clipboard', (
+    tester,
+  ) async {
+    String? copiedText;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copiedText =
+            (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 700,
+            child: EmergencyHistoryPanel(
+              patientName: '測試病人',
+              records: const [],
+              selectedEpisode: EmergencyEpisode(
+                id: 1,
+                startTime: DateTime(2026, 12, 15, 14, 34, 47),
+              ),
+              initialAssessment: const {
+                'gcs': 'E1 V1 M1',
+                'pupilSize': '左2 mm +，右2 mm +',
+                'hasPulse': 0,
+                'heartRate': '1',
+                'bloodPressure': '測不到',
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('oie-export-button')));
+    await tester.pumpAndSettle();
+
+    expect(copiedText, contains('O：GCS:E1V1M1'));
+    expect(copiedText, contains('I：開始急救時間：14:34:47'));
+    expect(copiedText, endsWith('沒有 E 紀錄'));
+    expect(find.text('已複製到剪貼簿'), findsOneWidget);
+  });
+
   testWidgets('episode dropdown lists visit number and time', (tester) async {
     int? selectedEpisodeId = 12;
     final episodes = [
