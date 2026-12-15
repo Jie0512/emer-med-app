@@ -355,6 +355,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('emergency timer resets when starting a new episode', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpApp(tester);
+    await addTestPatient(tester, '重置計時測試病人');
+    final timer = find.byKey(const ValueKey('emergency-elapsed-time'));
+
+    Future<void> waitForTimerTick() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await startEmergency(tester);
+    await waitForTimerTick();
+    expect(tester.widget<Text>(timer).data, isNot('00:00:00'));
+
+    await tester.tap(find.text('恢復循環'));
+    await tester.pumpAndSettle();
+    final completedTime = tester.widget<Text>(timer).data;
+    expect(completedTime, isNot('00:00:00'));
+
+    await startEmergency(tester);
+    expect(tester.widget<Text>(timer).data, '00:00:00');
+    await waitForTimerTick();
+    expect(tester.widget<Text>(timer).data, isNot('00:00:00'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dashboard starts without demo patients and offers add patient', (
     tester,
   ) async {
@@ -1042,6 +1077,51 @@ void main() {
     expect(assessment['heartRate'], '76');
     expect(assessment['bloodPressure'], '118/78');
     expect(assessment['destination'], 'ICU');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('end assessment remains available after selecting an outcome', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final requests = await pumpApp(tester);
+    await addTestPatient(tester, '急救結果後評估測試病人');
+    await startEmergency(tester);
+
+    await tester.tap(find.text('恢復循環'));
+    await tester.pumpAndSettle();
+    final endRequests = requests.where(
+      (request) =>
+          request.method == 'PUT' && request.url.path.endsWith('/end'),
+    );
+    expect(endRequests, hasLength(1));
+    expect(
+      (jsonDecode(endRequests.single.body) as Map<String, dynamic>)['outcome'],
+      '恢復循環',
+    );
+
+    await tester.tap(find.byIcon(Icons.flag_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('輸入結束情況'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('outcome-assessment-confirm')));
+    await tester.pumpAndSettle();
+
+    final outcomeAssessmentRequest = requests.lastWhere(
+      (request) =>
+          request.method == 'PUT' &&
+          request.url.path.endsWith('/outcome-assessment'),
+    );
+    expect(
+      (jsonDecode(outcomeAssessmentRequest.body)
+          as Map<String, dynamic>)['destination'],
+      '留原病房',
+    );
+    expect(endRequests, hasLength(1));
     expect(tester.takeException(), isNull);
   });
 

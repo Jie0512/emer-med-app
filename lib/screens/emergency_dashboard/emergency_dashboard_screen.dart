@@ -487,6 +487,10 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
       unawaited(_beginEmergency());
       return;
     }
+    if (title == '急救結束情形') {
+      unawaited(_addEmergencyEndAssessment());
+      return;
+    }
     if (!_canRecordEmergencyAction(_selectedPatient.id)) return;
 
     if (category == '藥物') {
@@ -516,6 +520,47 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
     }
 
     _recordAction(title, category);
+  }
+
+  Future<void> _addEmergencyEndAssessment() async {
+    final patient = _selectedPatient;
+    final activeEmergencyLogId = _emergencyLogIds[patient.id];
+    final emergencyLogId =
+        activeEmergencyLogId ?? _selectedEpisodeIds[patient.id];
+    if (emergencyLogId == null ||
+        (activeEmergencyLogId == null &&
+            !_completedEmergencyPatients.contains(patient.id))) {
+      _showApiError(const ApiException('請先開始急救，再填寫急救結束情形'));
+      return;
+    }
+    if (activeEmergencyLogId != null &&
+        _selectedEpisodeIds[patient.id] != activeEmergencyLogId) {
+      _showApiError(const ApiException('目前正在查看過去的急救紀錄，請切回進行中的紀錄再填寫'));
+      return;
+    }
+
+    final assessment = await _showAssessmentDialog(initial: false);
+    if (assessment == null || !mounted) return;
+
+    try {
+      if (activeEmergencyLogId != null) {
+        await _apiService.endEmergency(
+          emergencyLogId,
+          endTime: DateTime.now(),
+          outcome: assessment['destination'] as String? ?? '急救結束',
+        );
+      }
+      await _apiService.saveOutcomeAssessment(emergencyLogId, assessment);
+      _stopAllMedicationReminders(patient.id);
+      _emergencyLogIds.remove(patient.id);
+      _completedEmergencyPatients.add(patient.id);
+      await _loadPatientEpisodes(
+        patient.id,
+        preferredEpisodeId: emergencyLogId,
+      );
+    } catch (error) {
+      _showApiError(error);
+    }
   }
 
   Future<void> _addDoctorCallRecord() async {
@@ -820,18 +865,6 @@ class _EmergencyDashboardScreenState extends State<EmergencyDashboardScreen> {
           'timestamp': timestamp.toIso8601String(),
           'logTemplate': '生命徵象: $title',
         });
-      } else if (title == '急救結束情形') {
-        final assessment = await _showAssessmentDialog(initial: false);
-        if (assessment == null) return;
-        await _apiService.endEmergency(
-          emergencyLogId,
-          endTime: timestamp,
-          outcome: assessment['destination'] as String? ?? '急救結束',
-        );
-        await _apiService.saveOutcomeAssessment(emergencyLogId, assessment);
-        _stopAllMedicationReminders(patient.id);
-        _emergencyLogIds.remove(patient.id);
-        _completedEmergencyPatients.add(patient.id);
       } else if (category == '急救結果') {
         await _apiService.endEmergency(
           emergencyLogId,

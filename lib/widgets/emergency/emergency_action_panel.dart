@@ -43,18 +43,20 @@ class _EmergencyActionPanelState extends State<EmergencyActionPanel> {
       _patientStopwatches.putIfAbsent(widget.patientId, Stopwatch.new);
 
   Future<void> _startEmergency() async {
+    final patientId = widget.patientId;
     final shouldStart = await widget.onStartEmergency();
     if (!shouldStart || !mounted) return;
 
-    final stopwatch = _currentStopwatch;
-    if (!_completedPatients.contains(widget.patientId) &&
-        !stopwatch.isRunning) {
-      stopwatch.start();
-      _timer ??= Timer.periodic(
-        const Duration(seconds: 1),
-        (_) => setState(() {}),
-      );
-    }
+    final stopwatch = _patientStopwatches.putIfAbsent(patientId, Stopwatch.new);
+    _completedPatients.remove(patientId);
+    stopwatch
+      ..stop()
+      ..reset()
+      ..start();
+    _timer ??= Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => setState(() {}),
+    );
 
     setState(() {});
   }
