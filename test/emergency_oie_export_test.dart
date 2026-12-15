@@ -63,6 +63,11 @@ void main() {
           title: '急救開始情形',
           category: '系統紀錄',
         ),
+        EmergencyRecord(
+          timestamp: DateTime(2026, 12, 15, 14, 34, 48),
+          title: '住院醫師呼叫 14:23:00',
+          category: '通報',
+        ),
       ],
     );
 
@@ -102,5 +107,30 @@ void main() {
         '脈搏跳動：有，心跳：80，血壓：120/80，急救後去處：留原病房。',
       ),
     );
+  });
+
+  test('formats pupil reactions and preserves unavailable values', () {
+    final text = EmergencyOieExport.build(
+      episode: null,
+      records: const [],
+      initialAssessment: {
+        'gcs': 'E1 V2 M3',
+        'pupilSize': '左3 mm ±，右2 mm -',
+        'hasPulse': 0,
+        'heartbeat': '',
+        'heartRate': '測不到',
+        'bloodPressure': '',
+      },
+    );
+
+    expect(
+      text,
+      startsWith(
+        'O：GCS:E1V2M3，pupil size：3mm/2mm(±/-)，脈搏跳動：無，'
+        '心律：，心跳：測不到，血壓：',
+      ),
+    );
+    expect(text, contains('I：開始急救時間：'));
+    expect(text, endsWith('沒有 E 紀錄'));
   });
 }

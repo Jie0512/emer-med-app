@@ -1,3 +1,4 @@
+import 'package:excel/excel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,45 @@ import 'package:emer_med_app/models/emergency_patient.dart';
 import 'package:emer_med_app/widgets/emergency/emergency_history_panel.dart';
 
 void main() {
+  testWidgets('Excel button saves a workbook and confirms the export', (
+    tester,
+  ) async {
+    String? savedName;
+    Uint8List? savedBytes;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 700,
+            child: EmergencyHistoryPanel(
+              patientName: '測試病人',
+              records: [
+                EmergencyRecord(
+                  timestamp: DateTime(2026, 12, 15, 10),
+                  title: '心外按壓',
+                  category: '急救措施',
+                ),
+              ],
+              saveExcelFile: ({required name, required bytes}) async {
+                savedName = name;
+                savedBytes = bytes;
+                return 'saved.xlsx';
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('excel-export-button')));
+    await tester.pumpAndSettle();
+
+    expect(savedName, startsWith('急救紀錄_測試病人_'));
+    expect(Excel.decodeBytes(savedBytes!).tables.keys, contains('急救紀錄'));
+    expect(find.text('Excel 已匯出'), findsOneWidget);
+  });
+
   testWidgets('OIE export copies the generated text to the clipboard', (
     tester,
   ) async {

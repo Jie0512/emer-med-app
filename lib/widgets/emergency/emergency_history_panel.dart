@@ -1,8 +1,15 @@
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/emergency_patient.dart';
+import '../../services/emergency_excel_export.dart';
 import '../../services/emergency_oie_export.dart';
+
+typedef ExcelSaveCallback = Future<String?> Function({
+  required String name,
+  required Uint8List bytes,
+});
 
 class EmergencyHistoryPanel extends StatelessWidget {
   const EmergencyHistoryPanel({
@@ -19,6 +26,7 @@ class EmergencyHistoryPanel extends StatelessWidget {
     this.onEpisodeSelected,
     this.onDeleteRecord,
     this.onDeleteAll,
+    this.saveExcelFile,
   });
 
   final String patientName;
@@ -33,6 +41,7 @@ class EmergencyHistoryPanel extends StatelessWidget {
   final ValueChanged<int>? onEpisodeSelected;
   final Future<bool> Function(EmergencyRecord record)? onDeleteRecord;
   final Future<bool> Function()? onDeleteAll;
+  final ExcelSaveCallback? saveExcelFile;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +62,12 @@ class EmergencyHistoryPanel extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                _ExportBadge(icon: Icons.table_view, label: 'Excel'),
+                _ExportBadge(
+                  key: const ValueKey('excel-export-button'),
+                  icon: Icons.table_view,
+                  label: 'Excel',
+                  onPressed: () => _exportExcel(context),
+                ),
                 const SizedBox(width: 8),
                 _ExportBadge(
                   key: const ValueKey('oie-export-button'),
@@ -240,10 +254,12 @@ class EmergencyHistoryPanel extends StatelessWidget {
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 10),
-          const _ExportButton(
+          _ExportButton(
+            key: const ValueKey('excel-export-button'),
             icon: Icons.table_view,
             label: '匯出 Excel',
             color: Color(0xFF287B57),
+            onPressed: () => _exportExcel(context),
           ),
           const SizedBox(height: 8),
           _ExportButton(
@@ -436,6 +452,50 @@ class EmergencyHistoryPanel extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('已複製到剪貼簿')));
+  }
+
+  Future<void> _exportExcel(BuildContext context) async {
+    try {
+      final bytes = EmergencyExcelExport.build(
+        patientName: patientName,
+        episode: selectedEpisode,
+        records: records,
+        initialAssessment: initialAssessment,
+        outcomeAssessment: outcomeAssessment,
+        emergencyLog: emergencyLog,
+      );
+      final name = EmergencyExcelExport.fileName(
+        patientName,
+        selectedEpisode?.startTime,
+      );
+      final savedLocation = saveExcelFile == null
+          ? await FileSaver.instance.saveAs(
+              name: name,
+              bytes: bytes,
+              fileExtension: 'xlsx',
+              mimeType: MimeType.microsoftExcel,
+              dialogTitle: '匯出急救紀錄',
+            )
+          : await saveExcelFile!(name: name, bytes: bytes);
+      if (savedLocation == null) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Excel 匯出已取消或未完成')));
+        return;
+      }
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('匯出 Excel 失敗：$error')));
+      return;
+    }
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Excel 已匯出')));
   }
 }
 

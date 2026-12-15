@@ -43,7 +43,7 @@ class EmergencyOieExport {
 
   static String _formatPupilSize(String value) {
     final matches = RegExp(
-      r'(\d+(?:\.\d+)?)\s*mm\s*([+-])',
+      r'(\d+(?:\.\d+)?)\s*mm\s*([+\-±])',
       caseSensitive: false,
     ).allMatches(value).toList();
     if (matches.length >= 2) {
@@ -59,6 +59,8 @@ class EmergencyOieExport {
   static String _formatPulse(Object? value) {
     if (value == 1 || value == '1' || value == true) return '有';
     if (value == 0 || value == '0' || value == false) return '無';
+    final text = value?.toString().trim() ?? '';
+    if (text == '有' || text == '無' || text == '測不到') return text;
     return '';
   }
 
@@ -87,6 +89,7 @@ class EmergencyOieExport {
       if (record.category == '系統紀錄' || record.category == '急救結果') {
         continue;
       }
+      if (record.category == '通報') continue;
       if (record.category == '藥物') {
         final key = '${record.title}\u0000${record.dosageUnit}';
         medications.putIfAbsent(key, () => []).add(record);
@@ -164,7 +167,11 @@ class EmergencyOieExport {
       if (value.isEmpty && time.isEmpty) continue;
       final callTime = DateTime.tryParse(time);
       calls.add(
-        '$label: ${callTime == null ? value : _formatTime(callTime, includeSeconds: true)}',
+        '$label: ${time.isEmpty
+            ? value
+            : callTime == null
+            ? time
+            : _formatTime(callTime, includeSeconds: true)}',
       );
     }
     return calls.isEmpty ? '' : '呼叫醫師: ${calls.join('，')}';
