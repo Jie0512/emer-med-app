@@ -4,6 +4,15 @@
 -- ------------------------------------------------------
 -- Server version	8.0.46
 
+-- 目前基礎結構已包含既有資料庫升級 V1 至 V4 的最終結果：
+-- V1：log_i 包含 levophed/dopamin/fentanyl/dormicum；
+-- V2：emergency_logs.patient_id 使用 ON DELETE RESTRICT；
+-- V3：patient.name 可為 NULL，且 barcode 有唯一索引；
+-- V4：patient.barcode 可為 NULL。
+-- 新建 emergency_db 時請執行此檔案；此檔案會先刪除同名資料表，
+-- 因此只適用於新的測試資料庫，不要對含重要資料的資料庫執行。
+-- 已有資料庫請不要執行此檔案，應先備份並依 database/migrations/ 執行升級。
+
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
 /*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;

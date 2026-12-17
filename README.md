@@ -87,7 +87,15 @@ cmd /c "mysql -u root -p emergency_db < backend\sql\schema.sql"
 
 也可以使用 MySQL Workbench 開啟 `backend\sql\schema.sql`，選取 `emergency_db` 後執行。
 
-> **重要：** `schema.sql` 會先刪除同名資料表再重建，只能用於新的測試資料庫。不要直接對含有重要資料的資料庫執行。若要升級舊資料庫，請先備份，並依序檢查及手動執行 `database\migrations\V1__consolidate_emergency_logs.sql`、`database\migrations\V2__restrict_patient_deletion.sql`、`database\migrations\V3__allow_pending_patient_names.sql`；執行 V3 前，先處理 `patient` 中重複的條碼。Spring Boot 不會自動建立或修改資料表。
+> **重要：** `schema.sql` 會先刪除同名資料表再重建，只能用於新的測試資料庫。不要直接對含有重要資料的資料庫執行。此 schema 已包含既有資料庫升級 V1 至 V4 的最終結構，因此新資料庫不需要另執行升級腳本。若要升級既有資料庫，請先備份，不要執行此 schema，並依序檢查及手動執行 `database\migrations\V1__consolidate_emergency_logs.sql`、`database\migrations\V2__restrict_patient_deletion.sql`、`database\migrations\V3__allow_pending_patient_names.sql`、`database\migrations\V4__allow_unassigned_patient_barcode.sql`；執行 V3 前，先處理 `patient` 中重複的條碼。Spring Boot 不會自動建立或修改資料表。
+
+若舊資料庫已完成 V1 至 V3，請先備份，再執行 V4：
+
+```powershell
+cmd /c "mysql -u root -p emergency_db < database\migrations\V4__allow_unassigned_patient_barcode.sql"
+```
+
+完成後重新啟動 Spring Boot 後端，再新增病人。
 
 ## 4. 啟動 Spring Boot 後端
 
@@ -181,6 +189,7 @@ mvn test
 
 ## 相關文件
 
+- [相關軟體與操作說明書](docs/操作說明書.md)
 - [系統實作說明](docs/chapter4_system_implementation.md)
 - [資料庫設計](docs/database_design.md)
 - [API 文件](docs/api_documentation.md)
